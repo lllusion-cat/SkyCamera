@@ -206,13 +206,15 @@ jobs:
             if (!$release.draft) { throw 'This public tag is already published. Use a new tag; published releases are immutable in this workflow.' }
             if (!([string]$release.body).Contains($marker)) { throw 'Existing draft belongs to another source commit; refusing to overwrite it.' }
           } else {
-            $notes = Join-Path $env:RUNNER_TEMP 'skycamera-release-notes.md'
-            "SkyCamera $env:APP_VERSION for Windows x64.`n`nDownload the win-x64 ZIP for a complete installation. Online updates use version.json and content-addressed file attachments.`n`n$marker" | Set-Content $notes -Encoding utf8
-            Run-Gh @('release', 'create', $env:RELEASE_TAG, '--repo', $env:UPDATE_REPOSITORY,
-              '--target', $env:PUBLIC_TARGET_SHA, '--title', "SkyCamera $env:RELEASE_TAG",
-              '--draft', '--notes-file', $notes)
-            $release = Find-Release
-            if (!$release) { throw 'Created draft could not be found.' }
+            # Use the creation response directly. Immediately listing releases
+            # after a successful create can return a stale list without the new draft.
+            $payload = @{
+              tag_name = $env:RELEASE_TAG; target_commitish = $env:PUBLIC_TARGET_SHA
+              name = "SkyCamera $env:RELEASE_TAG"; draft = $true; prerelease = $false; make_latest = 'false'
+              body = "SkyCamera $env:APP_VERSION for Windows x64.`n`nDownload the win-x64 ZIP for a complete installation. Online updates use version.json and content-addressed file attachments.`n`n$marker"
+            } | ConvertTo-Json
+            $release = Invoke-RestMethod "$api/releases" -Method Post -Headers $headers -ContentType 'application/json' -Body $payload -TimeoutSec 120
+            if (!$release.id -or !$release.draft -or $release.tag_name -cne $env:RELEASE_TAG) { throw 'Release creation returned unexpected metadata.' }
           }
           # A retried build has a fresh ReleaseId: remove obsolete DRAFT assets only.
           $remote = @(Read-Api "$api/releases/$($release.id)/assets?per_page=100&page=1")
