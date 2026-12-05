@@ -84,3 +84,47 @@ try {
     if (!$rejected) { throw 'Latest must never move backward.' }
 } finally { $env:RELEASE_TAG=$originalTag }
 Write-Output '12 release workflow version checks passed'
+
+# Run the dispatch guard against real Git history, including a forbidden binary change.
+$dispatchGuard = [regex]::Match($workflow, '(?ms)^          \$sourceSha =.*?(?=^          \$required =)').Value
+if (!$dispatchGuard) { throw 'Pinned CI retry guard was not found.' }
+$dispatchGuard = [scriptblock]::Create([regex]::Replace($dispatchGuard, '(?m)^          ', ''))
+$savedEvent=$env:GITHUB_EVENT_NAME; $savedSource=$env:DISPATCH_SOURCE; $savedEnv=$env:GITHUB_ENV
+$fixtureRoot=Join-Path ([IO.Path]::GetTempPath()) ('skycamera-release-dispatch-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
+Push-Location $fixtureRoot
+try {
+    git init --quiet
+    git config user.name ReleaseFixture
+    git config user.email fixture@example.invalid
+    New-Item -ItemType Directory tests | Out-Null
+    'original' | Set-Content production.txt
+    'original' | Set-Content tests/fixture.txt
+    git add .; git commit --quiet -m baseline; git tag v0.8.11.0
+    $base=(git rev-parse HEAD).Trim()
+    'wait for loaded page' | Set-Content tests/fixture.txt
+    git add .; git commit --quiet -m 'CI fixture correction'
+    $env:RELEASE_TAG='v0.8.11.0'; $env:GITHUB_EVENT_NAME='workflow_dispatch'
+    $env:DISPATCH_SOURCE=(git rev-parse HEAD).Trim(); $env:GITHUB_ENV=Join-Path $fixtureRoot 'environment.txt'
+    . $dispatchGuard
+    if (!(Get-Content $env:GITHUB_ENV).Contains('RELEASE_SOURCE_SHA='+$env:DISPATCH_SOURCE)) { throw 'CI retry failed to record its actual checkout.' }
+    $env:DISPATCH_SOURCE=$base
+    $rejected=$false; try { . $dispatchGuard } catch { $rejected=$true }
+    if (!$rejected) { throw 'Mismatched dispatch commit was accepted.' }
+    'changed binary source' | Set-Content production.txt
+    git add production.txt; git commit --quiet -m 'forbidden production delta'
+    $env:DISPATCH_SOURCE=(git rev-parse HEAD).Trim()
+    $rejected=$false; try { . $dispatchGuard } catch { $rejected=$true }
+    if (!$rejected) { throw 'Production changes were accepted for an existing version.' }
+    $env:RELEASE_TAG='v0.8.99.0'
+    $rejected=$false; try { . $dispatchGuard } catch { $rejected=$true }
+    if (!$rejected) { throw 'Missing version tag was accepted.' }
+} finally {
+    Pop-Location
+    $env:RELEASE_TAG=$originalTag; $env:GITHUB_EVENT_NAME=$savedEvent; $env:DISPATCH_SOURCE=$savedSource; $env:GITHUB_ENV=$savedEnv
+    $resolvedFixture=[IO.Path]::GetFullPath($fixtureRoot)
+    $tempPrefix=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+    if (!$resolvedFixture.StartsWith($tempPrefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'Fixture cleanup escaped the temporary directory.' }
+    Remove-Item -LiteralPath $resolvedFixture -Recurse -Force
+}
+Write-Output '4 pinned CI retry checks passed'

@@ -1,6 +1,16 @@
 name: Publish SkyCamera
 
 on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing unpublished version tag
+        required: true
+        type: string
+      source_commit:
+        description: Full commit SHA with CI-only fixes descending from the version tag
+        required: true
+        type: string
   push:
     tags:
       - 'v*'
@@ -16,7 +26,7 @@ concurrency:
 
 env:
   UPDATE_REPOSITORY: lllusion-cat/SkyCamera-Update
-  RELEASE_TAG: ${{ github.ref_name }}
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
@@ -29,10 +39,12 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Check out private source at the pushed tag
+      - name: Check out private release source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          ref: ${{ inputs.source_commit || github.ref }}
+          fetch-depth: 0
 
       - name: Install .NET 10 SDK
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
@@ -43,12 +55,26 @@ jobs:
         id: metadata
         env:
           GH_TOKEN: ${{ secrets.UPDATE_REPO_PAT }}
+          DISPATCH_SOURCE: ${{ inputs.source_commit }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RELEASE_TAG -notmatch '^v(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') {
             throw 'Use an exact four-part tag vMajor.Minor.Patch.Build; published versions are immutable.'
           }
           $version = $Matches.version
+          $sourceSha = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve release source commit.' }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:DISPATCH_SOURCE -cne $sourceSha) { throw 'Dispatch must pin the exact full source commit SHA.' }
+            & git merge-base --is-ancestor "refs/tags/$env:RELEASE_TAG" HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Dispatch source must descend from the existing version tag.' }
+            $changed = @(git diff --name-only "refs/tags/$env:RELEASE_TAG" HEAD)
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot compare dispatch source with the existing tag.' }
+            foreach ($path in $changed) {
+              if ($path -cnotmatch '^(tests/|\.github/workflows/)') { throw "CI retry changed production source: $path" }
+            }
+          }
+          "RELEASE_SOURCE_SHA=$sourceSha" >> $env:GITHUB_ENV
           $required = @(
             'Skycamera/build.ps1', 'Skycamera/export-oss-release.ps1', 'Skycamera/Version.props', 'Skycamera/versioning.ps1',
             'SkyTool/WpfApp1/Core/Camera/CameraMonitorNative.cpp',
@@ -200,7 +226,7 @@ jobs:
           }
           Assert-ForwardRelease
           $release = Find-Release
-          $marker = "<!-- skycamera-source:$env:GITHUB_SHA -->"
+          $marker = "<!-- skycamera-source:$env:RELEASE_SOURCE_SHA -->"
           $inventory = @(Get-Content (Join-Path $env:RUNNER_TEMP 'skycamera-inventory.json') -Raw | ConvertFrom-Json)
           if ($release) {
             if (!$release.draft) { throw 'This public tag is already published. Use a new tag; published releases are immutable in this workflow.' }
