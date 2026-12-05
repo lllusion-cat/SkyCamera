@@ -128,3 +128,5 @@ try {
     Remove-Item -LiteralPath $resolvedFixture -Recurse -Force
 }
 Write-Output '4 pinned CI retry checks passed'
+# Expected rejected Git commands must not leak their status to test.ps1.
+$global:LASTEXITCODE = 0
