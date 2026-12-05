@@ -83,6 +83,7 @@ jobs:
       - name: Run application and updater regressions
         run: |
           $ErrorActionPreference = 'Stop'
+          & ./tools/Set-CiDisplay.ps1 -Apply
           & ./Skycamera/test.ps1
           if ($LASTEXITCODE -ne 0) { throw 'SkyCamera regression checks failed.' }
 
