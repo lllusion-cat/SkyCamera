@@ -14,7 +14,7 @@
 
 ### 1. 初始化公开仓库
 
-2026-12-05 检查时，`SkyCamera-Update` 仍为空仓库。先在网页创建一个 README 并提交到默认分支，保持仓库公开，允许创建 Release。README 可仅说明“SkyCamera 公开更新附件仓库”。
+公开仓库已提交 README 并推送到默认分支。新建其他更新仓库时，也应先提交至少一个 README，保持仓库公开，允许创建 Release。README 可仅说明“SkyCamera 公开更新附件仓库”。
 
 公开仓库的版本 Tag 指向这个仓库自己的默认分支提交；工作流不会把私有源码提交作为公开 Tag 的 target。GitHub 自动生成的 Source code ZIP/TAR 只包含公开仓库内容，也不是程序安装包。
 
@@ -122,7 +122,7 @@ version.json 使用不可变的特定 Tag 下载地址描述附件，客户端�
 https://github.com/lllusion-cat/SkyCamera-Update/releases/latest/download/version.json
 ```
 
-构建生成的完整安装包不自动写入用户的 update-source.json。已有用户在设置中保存来源；新用户可使用 Release 附带的 example 作为配置参考。
+完整安装包自带默认 update-source.json；已有用户保存的自定义来源不会被覆盖。Release 附带的 example 可用于手工配置参考。
 
 ## 校验、限制与失败处理
 
@@ -142,7 +142,7 @@ https://github.com/lllusion-cat/SkyCamera-Update/releases/latest/download/versio
 - 已公开、尚未提升 Latest 的阶段若匿名下载失败：工作流失败并保留该 Release，最后的 Latest 提升步骤不会运行。旧 Latest 是否保持还受 GitHub 对首次发布、人工操作的处理影响；首次发布没有旧 Latest 可保留。修复问题后用新修订 Tag，或人工核实所有附件可匿名下载后再选择 Latest。
 - 公开仓库的 README、Tag、Release 元数据可公开；私有源码与 PAT 不上传。GitHub 自动生成的 Source code 附件不是安装包。
 
-本次只在本地生成工作流与配置文档，没有设置账户 Secret，也没有推送 Tag 或实际上传远端 Release。
+已初始化两个仓库、推送私有源码和工作流，并在私有仓库设置 UPDATE_REPO_PAT。首次真实发布与客户端冒烟结果见 RELEASE-SMOKE.md。当前 Secret 复用了已有具备 repo 权限的账户凭据；后续可替换为仅限公开更新仓库 Contents 写权限的 fine-grained PAT。
 
 ## 官方依据
 
