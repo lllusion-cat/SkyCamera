@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -37,7 +37,7 @@ internal static partial class Program
     {
         var window = new MainWindow(preview: true); window.Show(); await Task.Delay(200);
         var navigation = (Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
-        var camera = All<CameraPage>(window).Single();
+        var camera = (await VisiblePage<CameraPage>(window));
         var injection = (FeatureStateButton)camera.FindName("InjectionSwitch");
         var wide = (FeatureStateButton)camera.FindName("WideAngleSwitch");
         var locked = (FeatureStateButton)camera.FindName("DroneDetachSwitch");
@@ -103,7 +103,7 @@ internal static partial class Program
         double expandedX = camera.TranslatePoint(new Point(), window).X;
         paneToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(250); window.UpdateLayout();
         Check(!navigation.IsPaneOpen && expandedX - camera.TranslatePoint(new Point(), window).X > 90
-            && features.All(b => b.IsActive) && ReferenceEquals(camera, All<CameraPage>(window).Single()),
+            && features.All(b => b.IsActive) && ReferenceEquals(camera, (await VisiblePage<CameraPage>(window))),
             "collapsing navigation releases width while preserving page and active controls");
         Check(navigation.MenuItems.Cast<Wpf.Ui.Controls.NavigationViewItem>().All(i =>
             i.Icon != null && i.ToolTip?.ToString() == i.Content.ToString() && i.ActualWidth <= 60),
@@ -113,7 +113,7 @@ internal static partial class Program
         camera.ShowFeatureOptions("Rotation");
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(200);
         Check(!popup.IsOpen && native.DroneDetached, "navigation dismisses the transient popup while its child effect stays active");
-        var filters = All<CameraFilterPage>(window).Single();
+        var filters = (await VisiblePage<CameraFilterPage>(window));
         var aspect = (ComboBox)filters.FindName("AspectPicker"); aspect.SelectedIndex = 1;
         await Wait(() => native.Aspect == InfiniteEnergy.Camera.CameraAspect.Square);
         Check(camera.FindName("AspectPicker") == null && camera.PhotoAspect == InfiniteEnergy.Camera.CameraAspect.Square,

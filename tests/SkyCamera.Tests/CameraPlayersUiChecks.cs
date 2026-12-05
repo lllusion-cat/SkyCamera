@@ -10,7 +10,7 @@ internal static partial class Program
     private static async Task PlayersUi()
     {
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(80);
-        var session=All<CameraPage>(window).Single();
+        var session=(await VisiblePage<CameraPage>(window));
         var account=new GameProcessIdentity(43930,12345,"Sky","C:/players-ui/Sky.exe","");
         var other=account with{ProcessId=43931};
         var native=new FakeCamera{InCamera=true,InDrone=true};
@@ -22,7 +22,7 @@ internal static partial class Program
         string root=Path.Combine(Output,"players-ui-"+Guid.NewGuid().ToString("N"));
         session.CreateRouteStore=t=>new(t,root);session.Select(account);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(90);
-        var page=All<CameraMotionPage>(window).Single();
+        var page=(await VisiblePage<CameraMotionPage>(window));
         var motion=(CameraPlayerTrackingPanel)page.FindName("MotionPlayersPanel");var route=(CameraPlayerTrackingPanel)page.FindName("RoutePlayersPanel");
         T Find<T>(CameraPlayerTrackingPanel p,string name)=>(T)p.FindName(name);
         void Click(CameraPlayerTrackingPanel p,string name)=>Find<Button>(p,name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

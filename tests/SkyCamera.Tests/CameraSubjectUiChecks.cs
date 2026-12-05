@@ -8,7 +8,7 @@ internal static partial class Program
     private static async Task SubjectUi()
     {
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(80);
-        var session=All<CameraPage>(window).Single();
+        var session=(await VisiblePage<CameraPage>(window));
         var account=new GameProcessIdentity(44801,12345,"Sky","C:/subject-ui/Sky.exe","");var other=account with{ProcessId=44802};
         var native=new FakeCamera{InCamera=true,InDrone=false,Ownership=CameraDroneOwnership.NotOwned};
         var self=new ScenePlayerEntry(0,true,0,0,0,0){SessionIdentity="self",Target=new(account.ProcessId,"CandleSpace",100,200,0,true,"self")};
@@ -16,7 +16,7 @@ internal static partial class Program
         native.ScenePlayers=new(){Available=true,MapKey="CandleSpace",ProcessId=account.ProcessId,Players=[self,a]};
         session.CreateController=_=>native;session.AcquireLease=_=>new FakeLease();session.Select(account);
         ((Wpf.Ui.Controls.NavigationView)window.FindName("Navigation")).Navigate(typeof(DisplayPage));await Task.Delay(80);
-        var page=All<DisplayPage>(window).Single();
+        var page=(await VisiblePage<DisplayPage>(window));
         var picker=(ListBox)page.FindName("SubjectPicker");var locked=(CheckBox)page.FindName("SubjectLock");
         var button=(FeatureStateButton)page.FindName("SubjectRenderButton");var fetch=(Button)page.FindName("SubjectFetchButton");
         var outline=(ComboBox)page.FindName("SubjectOutlinePicker");

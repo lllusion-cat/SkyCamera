@@ -228,12 +228,12 @@ internal static partial class Program
         Check(window is Wpf.Ui.Controls.FluentWindow && navigation.MenuItems.Count == 6
             && ((Wpf.Ui.Controls.NavigationViewItem)navigation.MenuItems[1]).Content.ToString()=="画面表现",
             "camera, display and action optimization have separate navigation tabs without calibration");
-        var camera = All<CameraPage>(window).Single();
+        var camera = (await VisiblePage<CameraPage>(window));
         var toggle = (FeatureStateButton)camera.FindName("InjectionSwitch");
         var droneDetach = (FeatureStateButton)camera.FindName("DroneDetachSwitch");
         var wide = (FeatureStateButton)camera.FindName("WideAngleSwitch");
         navigation.Navigate(typeof(CameraMotionPage)); await Task.Delay(250);
-        var motion = All<CameraMotionPage>(window).Single();
+        var motion = (await VisiblePage<CameraMotionPage>(window));
         ((RadioButton)motion.FindName("ManualPageButton")).IsChecked=true;
         var smoothZoom = (FeatureStateButton)motion.FindName("SmoothZoomSwitch");
         var smoothStrength = (Slider)motion.FindName("SmoothZoomStrengthSlider");
@@ -281,7 +281,7 @@ internal static partial class Program
         Check(camera.FindName("GameFpsSwitch")==null && camera.FindName("GameFpsPicker")==null,
             "game FPS controls are moved out of the camera page");
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(250);
-        var display = All<DisplayPage>(window).Single();
+        var display = (await VisiblePage<DisplayPage>(window));
         var recording = (FeatureStateButton)display.FindName("RecordingSwitch");
         var recordingFps = (ComboBox)display.FindName("RecordingFpsPicker");
         Check(recording.Content.ToString()=="内录优化" && !recording.IsEnabled && recordingFps.Items.Count==7,
@@ -317,7 +317,7 @@ internal static partial class Program
         photoSceneOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(250);
         Check(!displayPopup.IsOpen, "leaving display dismisses its transient configuration menu");
-        var filters=All<CameraFilterPage>(window).Single();
+        var filters=(await VisiblePage<CameraFilterPage>(window));
         var aspect = (ComboBox)filters.FindName("AspectPicker");
         Check(camera.FindName("AspectPicker") == null && !All<TextBlock>(camera).Any(t => t.Text.Contains("广角上限 130°")),
             "aspect lives only on the filter page and the redundant wide-angle description is removed");
@@ -659,7 +659,7 @@ internal static partial class Program
         ClickFeature(gameFpsSwitch); await Wait(()=>first.GameFpsEnabled);
         Check(gameFpsSwitch.IsActive && Contrast(gameFpsSwitch) >= 4.5,
             "game frame rate button click retains its active request and readable status");
-        Check(ReferenceEquals(display,All<DisplayPage>(window).Single()) && first.GameFpsEnabled
+        Check(ReferenceEquals(display,(await VisiblePage<DisplayPage>(window))) && first.GameFpsEnabled
             && toggle.IsChecked==true && leases.Count==1,"display navigation reuses page and running account controller");
         Render(window,"display-enabled-light");
         gameFpsOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(80);
@@ -676,7 +676,7 @@ internal static partial class Program
         Check(first.GameFps==240,"all seven independent game FPS choices reach controller");
         gameFpsSwitch.IsChecked=false; await Wait(()=>!first.GameFpsEnabled);
         navigation.Navigate(typeof(CameraMotionPage)); await Task.Delay(250);
-        Check(ReferenceEquals(motion,All<CameraMotionPage>(window).Single()) && leases.Count==1,
+        Check(ReferenceEquals(motion,(await VisiblePage<CameraMotionPage>(window))) && leases.Count==1,
             "motion navigation reuses the page and original account injection");
         Check(cinematic.IsEnabled && breathing.IsEnabled && !turnStrength.IsEnabled && !breathStrength.IsEnabled,
             "shared injection unlocks both motion switches while leaving strengths gated");
@@ -861,7 +861,7 @@ internal static partial class Program
         Check(proSwitch.IsChecked==false && !proSwitch.IsEnabled && temperature.Value==6500 && first.Professional==savedProfessional
             && hue.Value == 0 && hslSaturation.Value == 0 && hslLightness.Value == 0,
             "professional settings remain active for hidden account while a new account shows neutral HSL");
-        Check(ReferenceEquals(display,All<DisplayPage>(window).Single()) && first.GameFpsEnabled,
+        Check(ReferenceEquals(display,(await VisiblePage<DisplayPage>(window))) && first.GameFpsEnabled,
             "account switch on display page preserves the previous account's active FPS");
         await Task.Delay(180);
         Check(toggle.IsChecked == false && status.Text.Contains("未注入"), "previous-account background results cannot overwrite selected account");
@@ -912,7 +912,7 @@ internal static partial class Program
         Check(proSwitch.IsChecked==true && temperature.Value==8200 && first.Professional==savedProfessional && !second.Professional.Enabled
             && hue.Value == -35 && hslSaturation.Value == 25 && hslLightness.Value == 10,
             "professional settings and HSL controls survive navigation and remain isolated per account");
-        Check(ReferenceEquals(filters,All<CameraFilterPage>(window).Single()),"filter navigation reuses the same page instance");
+        Check(ReferenceEquals(filters,(await VisiblePage<CameraFilterPage>(window))),"filter navigation reuses the same page instance");
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window,"display-dark");
         ThemeSettings.Set(ThemeChoice.Light);
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(250);
@@ -931,7 +931,7 @@ internal static partial class Program
         Check(first.Injected, "reentering native camera needs no repeated setup");
         droneDetach.IsChecked = true; await Wait(() => first.DroneDetached);
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(50);
-        Check(ReferenceEquals(camera, All<CameraPage>(window).Single()), "navigation reuses the camera workspace");
+        Check(ReferenceEquals(camera, (await VisiblePage<CameraPage>(window))), "navigation reuses the camera workspace");
         first.FailRestore = true;
         toggle.IsChecked = false; await Wait(() => status.Text.Contains("恢复失败") && toggle.IsEnabled);
         Check(toggle.IsChecked == true && !leases[0].Disposed, "failed restoration retains controller and UI-thread lease for retry");
@@ -1000,7 +1000,7 @@ internal static partial class Program
         second.FailRestore = false; window.Close(); await Wait(() => !window.IsVisible);
         Check(second.Disposed && leases[1].Disposed, "retrying close restores every account and releases its lease");
         var pendingWindow = new MainWindow(preview: true); pendingWindow.Show(); await Task.Delay(100);
-        var pendingCamera = All<CameraPage>(pendingWindow).Single();
+        var pendingCamera = (await VisiblePage<CameraPage>(pendingWindow));
         var pending = new FakeCamera { BlockInjection = true };
         var pendingLease = new FakeLease();
         pendingCamera.AcquireLease = _ => pendingLease;
@@ -1014,7 +1014,7 @@ internal static partial class Program
             "feature controls remain unavailable while injection is still pending");
         var pendingNavigation=(Wpf.Ui.Controls.NavigationView)pendingWindow.FindName("Navigation");
         pendingNavigation.Navigate(typeof(CameraMotionPage)); await Task.Delay(250);
-        var pendingMotion=All<CameraMotionPage>(pendingWindow).Single();
+        var pendingMotion=(await VisiblePage<CameraMotionPage>(pendingWindow));
         Check(!((FeatureStateButton)pendingMotion.FindName("FocusSwitch")).IsEnabled
             && !((Slider)pendingMotion.FindName("FocusDistanceSlider")).IsEnabled,
             "pending injection cannot start a fixed-point capture");
@@ -1026,14 +1026,14 @@ internal static partial class Program
             && !((FeatureStateButton)pendingMotion.FindName("BreathingSwitch")).IsEnabled,
             "in-flight injection keeps cinematic and breathing unavailable across navigation");
         pendingNavigation.Navigate(typeof(DisplayPage)); await Task.Delay(250);
-        var pendingDisplay=All<DisplayPage>(pendingWindow).Single();
+        var pendingDisplay=(await VisiblePage<DisplayPage>(pendingWindow));
         Check(!((FeatureStateButton)pendingDisplay.FindName("RecordingSwitch")).IsEnabled
             && !((ComboBox)pendingDisplay.FindName("RecordingFpsPicker")).IsEnabled,
             "recording optimization on display waits for completed injection");
         Check(!((FeatureStateButton)pendingDisplay.FindName("GameFpsSwitch")).IsEnabled
             && !((ComboBox)pendingDisplay.FindName("GameFpsPicker")).IsEnabled,"game FPS waits for completed injection across pages");
         pendingNavigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(250);
-        var pendingFilters=All<CameraFilterPage>(pendingWindow).Single();
+        var pendingFilters=(await VisiblePage<CameraFilterPage>(pendingWindow));
         Check(!((Wpf.Ui.Controls.ToggleSwitch)pendingFilters.FindName("ProfessionalSwitch")).IsEnabled
             && !((StackPanel)pendingFilters.FindName("ProfessionalControls")).IsEnabled, "professional controls wait for completed injection");
         Check(!((ComboBox)pendingFilters.FindName("FilterPicker")).IsEnabled && !((Slider)pendingFilters.FindName("StrengthSlider")).IsEnabled,
@@ -1228,6 +1228,11 @@ internal static partial class Program
                 Features: SuppressFeatureConfirmation ? default : new(enableWideAngle && InCamera, enableDrone, detachDrone && InDrone, Rotation.Enabled, Rotation.Enabled && Rotation.Smooth, DronePoseRepair && InDrone), DroneOwnership:Ownership,
                 Focus:Motion.FixedPoint&&ObservedFocus!=null?CameraFocusStatus.Active:CameraFocusStatus.Off); }
         public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; SkatingUprightRequested = SkatingHeadingRequested = SkatingRequested = DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
+    }
+    private static async Task<T> VisiblePage<T>(DependencyObject root) where T : DependencyObject
+    {
+        await Wait(() => All<T>(root).Any());
+        return All<T>(root).Single();
     }
     private static async Task Wait(Func<bool> ready)
     {

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using InfiniteEnergy;
@@ -14,10 +14,10 @@ internal static partial class Program
         string root=Path.Combine(Output,"routes-ui-"+Guid.NewGuid().ToString("N"));
         var target=new GameProcessIdentity(27654,6321,"Sky","C:/routes-ui/Sky.exe","");var other=target with{ProcessId=27655};
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var camera=All<CameraPage>(window).Single();var native=new FakeCamera{InCamera=true};var lease=new FakeLease();
+        var camera=(await VisiblePage<CameraPage>(window));var native=new FakeCamera{InCamera=true};var lease=new FakeLease();
         camera.CreateController=_=>native;camera.AcquireLease=_=>lease;camera.CreateRouteStore=t=>new(t,root);camera.CreateShotStore=t=>new(t,Path.Combine(root,"shots"));camera.Select(target);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);
-        var page=All<CameraMotionPage>(window).Single();var list=(ListBox)page.FindName("RouteList");var name=(TextBox)page.FindName("RouteNameInput");
+        var page=(await VisiblePage<CameraMotionPage>(window));var list=(ListBox)page.FindName("RouteList");var name=(TextBox)page.FindName("RouteNameInput");
         var record=(Button)page.FindName("RouteRecordButton");var play=(Button)page.FindName("RoutePlayButton");var pause=(Button)page.FindName("RoutePauseButton");var stop=(Button)page.FindName("RouteStopButton");
         var enter=(Button)page.FindName("RouteEnterButton");
         void Click(string control)=>((Button)page.FindName(control)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

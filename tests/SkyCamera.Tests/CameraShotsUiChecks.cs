@@ -13,13 +13,13 @@ internal static partial class Program
         var target=new GameProcessIdentity(8765,4321,"Sky","C:/shots-ui/Sky.exe","");
         var other=target with{ProcessId=8766};
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var camera=All<CameraPage>(window).Single();
+        var camera=(await VisiblePage<CameraPage>(window));
         var native=new FakeCamera {InCamera=true};var lease=new FakeLease();
         camera.CreateController=_=>native;camera.AcquireLease=_=>lease;
         camera.CreateShotStore=t=>new(t,root);camera.Select(target);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(150);
-        var page=All<CameraMonitorPage>(window).Single();
+        var page=(await VisiblePage<CameraMonitorPage>(window));
         var name=(TextBox)page.FindName("ShotNameInput");var list=(ComboBox)page.FindName("ShotPicker");
         var record=(Button)page.FindName("ShotRecordButton");var recall=(Button)page.FindName("ShotSwitchButton");
         var reset=(Button)page.FindName("ShotResetButton");var rename=(Button)page.FindName("ShotRenameButton");var delete=(Button)page.FindName("ShotDeleteButton");
@@ -93,7 +93,7 @@ internal static partial class Program
             "legacy shot selection uses identity and never rewrites user names or poses during display");
         camera.Select(target);await Wait(()=>record.IsEnabled);
         navigation.Navigate(typeof(CameraPage));await Task.Delay(100);window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
-        Check(ReferenceEquals(page,All<CameraMonitorPage>(window).Single()) && list.Items.Count==2 && !native.Disposed,"navigation reuses the motion page and preserves saved shots and account worker");
+        Check(ReferenceEquals(page,(await VisiblePage<CameraMonitorPage>(window))) && list.Items.Count==2 && !native.Disposed,"navigation reuses the motion page and preserves saved shots and account worker");
         native.InDrone=false;await Wait(()=>!record.IsEnabled);
         Check(!recall.IsEnabled && !reset.IsEnabled && list.Items.Count==2,"leaving drone mode keeps records but prevents camera writes");
         native.InDrone=true;await Wait(()=>record.IsEnabled);

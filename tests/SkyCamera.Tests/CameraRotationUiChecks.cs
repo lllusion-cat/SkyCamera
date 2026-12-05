@@ -11,7 +11,7 @@ internal static partial class Program
         var target=new GameProcessIdentity(9876,1234,"Sky","C:/rotation-ui/Sky.exe","");
         var other=target with{ProcessId=9877};
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var page=All<CameraPage>(window).Single();page.ShowFeatureOptions("Rotation");
+        var page=(await VisiblePage<CameraPage>(window));page.ShowFeatureOptions("Rotation");
         var first=new FakeCamera();var second=new FakeCamera();
         page.CreateController=t=>t.ProcessId==target.ProcessId?first:second;page.AcquireLease=_=>new FakeLease();page.Select(target);
         var injection=(FeatureStateButton)page.FindName("InjectionSwitch");
@@ -28,7 +28,7 @@ internal static partial class Program
         Check(strength.IsEnabled && ((TextBlock)page.FindName("RotationStrengthText")).Text=="87%","smooth rotation publishes its normalized strength on the account worker");
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);navigation.Navigate(typeof(CameraPage));await Task.Delay(100);
-        Check(ReferenceEquals(page,All<CameraPage>(window).Single()) && first.Rotation.Strength==87,"navigation retains the rotation settings and worker");
+        Check(ReferenceEquals(page,(await VisiblePage<CameraPage>(window))) && first.Rotation.Strength==87,"navigation retains the rotation settings and worker");
         page.ShowFeatureOptions("Rotation");
         var scroll=(ScrollViewer)page.FindName("FeatureOptionsScroll");scroll.ScrollToVerticalOffset(450);await Task.Delay(100);
         ThemeSettings.Set(ThemeChoice.Light);Render(window,"rotation-light");

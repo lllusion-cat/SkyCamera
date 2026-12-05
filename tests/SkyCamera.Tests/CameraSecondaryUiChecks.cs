@@ -25,10 +25,10 @@ internal static partial class Program
     private static async Task SecondaryUi()
     {
         var window = new MainWindow(preview: true); window.Show(); await Task.Delay(100);
-        var camera = All<CameraPage>(window).Single();
+        var camera = (await VisiblePage<CameraPage>(window));
         var navigation = (Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage)); await Task.Delay(100);
-        var page = All<CameraMonitorPage>(window).Single();
+        var page = (await VisiblePage<CameraMonitorPage>(window));
         var toggle = (Wpf.Ui.Controls.ToggleSwitch)page.FindName("SecondarySwitch");
         var root = Path.Combine(Output, "secondary-ui-" + Guid.NewGuid().ToString("N"));
         var first = new GameProcessIdentity(12345, 567, "Sky", "C:/secondary/Sky.exe", "");

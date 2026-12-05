@@ -12,10 +12,10 @@ internal static partial class Program
         string root=Path.Combine(Output,"route-tracks-ui-"+Guid.NewGuid().ToString("N"));
         var account=new GameProcessIdentity(28654,6451,"Sky","C:/route-tracks/Sky.exe","");var other=account with{ProcessId=28655};
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var camera=All<CameraPage>(window).Single();var native=new FakeCamera{InCamera=true,InDrone=true};var lease=new FakeLease();
+        var camera=(await VisiblePage<CameraPage>(window));var native=new FakeCamera{InCamera=true,InDrone=true};var lease=new FakeLease();
         camera.CreateController=_=>native;camera.AcquireLease=_=>lease;camera.CreateRouteStore=t=>new(t,root);camera.CreateShotStore=t=>new(t,Path.Combine(root,"shots"));camera.Select(account);
         ((Wpf.Ui.Controls.NavigationView)window.FindName("Navigation")).Navigate(typeof(CameraMotionPage));await Task.Delay(100);
-        var page=All<CameraMotionPage>(window).Single();var picker=(ComboBox)page.FindName("RouteTrackPicker");var trackName=(TextBox)page.FindName("RouteTrackNameInput");
+        var page=(await VisiblePage<CameraMotionPage>(window));var picker=(ComboBox)page.FindName("RouteTrackPicker");var trackName=(TextBox)page.FindName("RouteTrackNameInput");
         void Click(string name)=>((Button)page.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         void Pick(Guid id)=>picker.SelectedItem=camera.RouteTracks.Items.Single(t=>t.Id==id);
         Guid first=camera.RouteTracks.Selected.Value;

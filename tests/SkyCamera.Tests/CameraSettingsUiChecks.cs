@@ -15,7 +15,7 @@ internal static partial class Program
         var mediaStore=new CameraMediaPathStore(mediaSettingsFile);
         var window=new MainWindow(preview:true,mediaStore:mediaStore);window.Show();await Task.Delay(150);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
-        var camera=All<CameraPage>(window).Single();
+        var camera=(await VisiblePage<CameraPage>(window));
         var locked=(FeatureStateButton)camera.FindName("DroneDetachSwitch");
         var injection=(FeatureStateButton)camera.FindName("InjectionSwitch");
         var toast=(FrameworkElement)window.FindName("DroneToast");
@@ -26,7 +26,7 @@ internal static partial class Program
             && camera.FindName("DroneOptionsButton")==null && locked.IsVisible,
             "top-bar theme and visible drone unlock are removed while drone lock occupies the feature row");
         navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(80);
-        var settings=All<CameraSettingsPage>(window).Single();
+        var settings=(await VisiblePage<CameraSettingsPage>(window));
         Check(settings.FindName("DebugSwitch") is CheckBox { IsChecked: false }
             && settings.FindName("DebugPathText") is TextBox { IsReadOnly: true }
             && settings.FindName("OpenDebugFolderButton") is Button,
@@ -151,14 +151,14 @@ internal static partial class Program
         foreach(int timestamp in new[]{4000,4100})window.SettingsItem.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,timestamp,MouseButton.Middle){RoutedEvent=Mouse.PreviewMouseDownEvent});
         await Wait(()=>toast.Visibility==Visibility.Visible);Render(window,"settings-drone-toast-dark");
         navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(60);
-        Check(ReferenceEquals(settings,All<CameraSettingsPage>(window).Single()) && missing.DroneEnabled,"settings navigation reuses its page without stopping account controls");
+        Check(ReferenceEquals(settings,(await VisiblePage<CameraSettingsPage>(window))) && missing.DroneEnabled,"settings navigation reuses its page without stopping account controls");
         camera.Select(b);Check(toast.Visibility==Visibility.Collapsed,"switching away dismisses another account's active reminder");
         window.Close();await Wait(()=>!window.IsVisible);
         Check(missing.Disposed && owned.Disposed,"settings and toast lifetime preserve orderly cleanup for every account");
         var restartedWindow=new MainWindow(preview:true,mediaStore:new CameraMediaPathStore(mediaSettingsFile));restartedWindow.Show();
         var restartedNavigation=(Wpf.Ui.Controls.NavigationView)restartedWindow.FindName("Navigation");
         restartedNavigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(80);
-        var restartedSettings=All<CameraSettingsPage>(restartedWindow).Single();
+        var restartedSettings=(await VisiblePage<CameraSettingsPage>(restartedWindow));
         Check(((TextBox)restartedSettings.FindName("PhotoPathText")).Text==photoFolder
             && ((TextBox)restartedSettings.FindName("VideoPathText")).Text==videoFolder
             && !((Button)restartedSettings.FindName("DetectMediaButton")).IsEnabled,

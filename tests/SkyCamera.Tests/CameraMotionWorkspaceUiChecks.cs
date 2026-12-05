@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -12,7 +12,7 @@ internal static partial class Program
     {
         ThemeSettings.Set(ThemeChoice.Light);
         var window = new MainWindow(preview: true); window.Show(); await Task.Delay(100);
-        var camera = All<CameraPage>(window).Single();
+        var camera = (await VisiblePage<CameraPage>(window));
         var native = new FakeCamera { InCamera = true, InDrone = true };
         camera.CreateController = _ => native; camera.AcquireLease = _ => new FakeLease();
         var account = new GameProcessIdentity(43876, 12345, "Sky", "C:/motion-workspace/Sky.exe", "");
@@ -22,7 +22,7 @@ internal static partial class Program
         camera.Select(account);
         var navigation = (Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         navigation.Navigate(typeof(CameraMotionPage)); await Task.Delay(350);
-        var page = All<CameraMotionPage>(window).Single();
+        var page = (await VisiblePage<CameraMotionPage>(window));
         FrameworkElement Find(string name) => (FrameworkElement)page.FindName(name);
         var popup = (Popup)page.FindName("MotionOptionsPopup");
         var keys = new[] { "Focus", "Movement", "Cinematic", "Breathing", "SmoothZoom" };

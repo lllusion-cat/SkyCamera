@@ -9,7 +9,7 @@ internal static partial class Program
     {
         await StartupCompatibilityUi();
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var camera=All<CameraPage>(window).Single();
+        var camera=(await VisiblePage<CameraPage>(window));
         Check(camera.FindName("CompatibilityCard")==null,"main camera page has no compatibility card");
         var toggle=(FeatureStateButton)camera.FindName("InjectionSwitch");
         var first=new GameProcessIdentity(19401,1234,"Sky","C:/compatibility/a/Sky.exe","");

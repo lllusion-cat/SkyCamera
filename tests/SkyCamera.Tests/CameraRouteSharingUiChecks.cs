@@ -13,11 +13,11 @@ internal static partial class Program
         string root=Path.Combine(Output,"route-sharing-ui",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
         var exportSettings=new CameraRouteExportSettings(Path.Combine(root,"export.json"));
         var window=new MainWindow(preview:true,routeExportStore:exportSettings);window.Show();await Task.Delay(80);
-        var session=All<CameraPage>(window).Single();var account=new GameProcessIdentity(33771,998,"Sky","C:/sharing-ui/Sky.exe","");
+        var session=(await VisiblePage<CameraPage>(window));var account=new GameProcessIdentity(33771,998,"Sky","C:/sharing-ui/Sky.exe","");
         var native=new FakeCamera{InCamera=true,InDrone=true};session.CreateController=_=>native;session.AcquireLease=_=>new FakeLease();
         session.CreateRouteStore=t=>new(t,Path.Combine(root,"routes"));session.Select(account);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(80);
-        var page=All<CameraMotionPage>(window).Single();
+        var page=(await VisiblePage<CameraMotionPage>(window));
         string? selectedFile=null;int prompts=0,picks=0;
         page.PickRouteScript=()=>selectedFile;page.PickRouteDirectory=()=>{picks++;return root;};page.ConfirmRouteSharing=message=>{prompts++;return message.Contains(CameraRouteScript.SharingWarning);};
         var line=CameraRouteChecks.Line();var route=line with{Points=[line.Points[0] with{Look=CameraRouteLook.Player,Aim=CameraRouteAim.Soft,PlayerIdentity="unrelated-remote-session"},line.Points[1]],Target=new(line.Points[0].Map,4,5,6)};
@@ -53,7 +53,7 @@ internal static partial class Program
         selectedFile=script.Write(root,AppInformation.Version);page.ConfirmRouteSharing=_=>{session.Select(account with{ProcessId=33772});return true;};await page.ImportRouteScriptAsync();
         Check(session.RouteTracks.Items.Length==1,"an account switch during import confirmation cannot inject a script into the replacement account");
         session.Select(account);navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(80);
-        var settings=All<CameraSettingsPage>(window).Single();var exportPath=(TextBox)settings.FindName("RouteExportPathText");
+        var settings=(await VisiblePage<CameraSettingsPage>(window));var exportPath=(TextBox)settings.FindName("RouteExportPathText");
         Check(exportPath.Text==root,"settings reflects the directory remembered during first export");
         exportPath.Text=Path.Combine(root,"changed");((Button)settings.FindName("SaveRouteExportPathButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(exportSettings.DirectoryPath==exportPath.Text,"saving a new directory in settings changes subsequent route export destinations");

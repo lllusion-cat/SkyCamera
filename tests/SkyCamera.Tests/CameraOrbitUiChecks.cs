@@ -11,13 +11,13 @@ internal static partial class Program
     private static async Task OrbitUi()
     {
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var session=All<CameraPage>(window).Single();
+        var session=(await VisiblePage<CameraPage>(window));
         var account=new GameProcessIdentity(44901,12345,"Sky","C:/orbit-ui/Sky.exe","");
         var native=new FakeCamera{InCamera=true,InDrone=true,ObservedFocus=new("CandleSpace",12,34,106)};
         session.CreateController=_=>native;session.AcquireLease=_=>new FakeLease();session.Select(account);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);
-        var page=All<CameraMotionPage>(window).Single();
+        var page=(await VisiblePage<CameraMotionPage>(window));
         ((RadioButton)page.FindName("ManualPageButton")).IsChecked=true;
         var toggle=(FeatureStateButton)page.FindName("OrbitSwitch");
         var start=(Button)page.FindName("OrbitStartButton");var stop=(Button)page.FindName("OrbitStopButton");

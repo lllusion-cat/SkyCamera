@@ -17,10 +17,10 @@ internal static partial class Program
     private static async Task MonitorUi()
     {
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
-        var camera=All<CameraPage>(window).Single();
+        var camera=(await VisiblePage<CameraPage>(window));
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
-        var page=All<CameraMonitorPage>(window).Single();
+        var page=(await VisiblePage<CameraMonitorPage>(window));
         Check(page.FindName("MonitorSwitch") == null && page.FindName("MonitorHost") == null,
             "monitor page removes the main-view capture controls and native host");
         var first=new GameProcessIdentity(12345,123,"Sky","C:/monitor/Sky.exe","");
@@ -38,7 +38,7 @@ internal static partial class Program
         navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);
         Check(!captured.Disposed,"page navigation does not stop GPU capture");
         window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
-        Check(ReferenceEquals(page,All<CameraMonitorPage>(window).Single()),"monitor tab reuses its existing page and multi-shot controls");
+        Check(ReferenceEquals(page,(await VisiblePage<CameraMonitorPage>(window))),"monitor tab reuses its existing page and multi-shot controls");
         ThemeSettings.Set(ThemeChoice.Light);Render(window,"monitor-light");
         ThemeSettings.Set(ThemeChoice.Dark);Render(window,"monitor-dark");
         window.Width=window.MinWidth;window.Height=window.MinHeight;await Task.Delay(100);Render(window,"monitor-small-dark");

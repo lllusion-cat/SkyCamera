@@ -19,14 +19,14 @@ internal static partial class Program
         {
             window.Show(); await Task.Delay(100);
             var navigation = (Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
-            var camera = All<CameraPage>(window).Single();
+            var camera = (await VisiblePage<CameraPage>(window));
             var injection = (FeatureStateButton)camera.FindName("InjectionSwitch");
             using var self = Process.GetCurrentProcess();
             var target = GameProcessIdentity.Capture(self);
             var fake = new FakeCamera { InCamera = true, InDrone = true, Ownership = CameraDroneOwnership.Owned };
             camera.CreateController = _ => fake; camera.AcquireLease = _ => new FakeLease(); camera.Select(target);
             navigation.Navigate(typeof(CameraSettingsPage)); await Task.Delay(80);
-            var settings = All<CameraSettingsPage>(window).Single();
+            var settings = (await VisiblePage<CameraSettingsPage>(window));
             var toggle = (CheckBox)settings.FindName("DebugSwitch");
             var notice = (TextBlock)settings.FindName("DebugNotice");
             string opened = null; settings.OpenFolder = folder => opened = folder;

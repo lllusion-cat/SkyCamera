@@ -15,7 +15,7 @@ internal static partial class Program
         store.Save(new(){Professional=new(){Temperature=7300,Contrast=17},Zoom=new(false,87,170),GameFps=165});
         var window=new MainWindow(preview:true){GuideStore=new(Path.Combine(folder,"guide.txt"))};
         window.Show();await Task.Delay(100);
-        var camera=All<CameraPage>(window).Single();camera.ConfigureUserStore(store);
+        var camera=(await VisiblePage<CameraPage>(window));camera.ConfigureUserStore(store);
         var account=new GameProcessIdentity(48701,871,"Sky","C:/v087-a/Sky.exe","");
         var second=account with {ProcessId=48702,CreatedFileTime=872,ImagePath="C:/v087-b/Sky.exe"};
         var native=new FakeCamera{InCamera=true,InDrone=true};
@@ -60,7 +60,7 @@ internal static partial class Program
         Check(blocked&&camera.InjectionActive,"Config import refuses active accounts before changing the profile");
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);
-        var motion=All<CameraMotionPage>(window).Single();
+        var motion=(await VisiblePage<CameraMotionPage>(window));
         ((CheckBox)motion.FindName("ShowWorldRoute")).IsChecked=true;
         ((CheckBox)motion.FindName("ShowWorldCameras")).IsChecked=true;
         await Wait(()=>native.VisualPath&&native.VisualCameras);
@@ -91,7 +91,7 @@ internal static partial class Program
         Check(camera.Professional.Temperature==8200&&!camera.Professional.Enabled&&!camera.MotionControls.Settings.Active
             &&!camera.InjectionActive,"successful Config import restores parameters without resuming any feature");
         navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(60);
-        var settings=All<CameraSettingsPage>(window).Single();
+        var settings=(await VisiblePage<CameraSettingsPage>(window));
         Check(((TextBox)settings.FindName("ConfigPathText")).Text==store.FilePath,
             "settings reports the same Config path used by automatic persistence");
         ((ComboBox)settings.FindName("ResetConfigArea")).SelectedIndex=0;
