@@ -71,7 +71,7 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
                         throw new InvalidDataException("OSS 版本与应用文件索引不一致。");
                     releases.Add((meta, record.GetProperty("PubTime").GetDateTime()));
                 }
-                target = releases.OrderByDescending(r => Version.Parse(r.Meta.Version)).ThenByDescending(r => r.PubTime).FirstOrDefault().Meta;
+                target = releases.OrderByDescending(r => ProductVersion(r.Meta.Version)).ThenByDescending(r => r.PubTime).FirstOrDefault().Meta;
                 successfulPrefix = url[..^options.ManifestUrl.Length];
                 break;
             }
@@ -83,7 +83,8 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
             if (failures.Count != 0) throw new IOException("所有更新来源均失败：" + string.Join("；", failures));
             return null;
         }
-        if (Version.Parse(target.Version) < Version.Parse(local.Version) || target.ReleaseId == local.ReleaseId) return null;
+        // Build identities isolate installations; only a higher product version offers an update.
+        if (ProductVersion(target.Version) <= ProductVersion(local.Version) || target.ReleaseId == local.ReleaseId) return null;
         var changed = new List<RemoteFile>();
         foreach (var file in target.Files)
         {
@@ -92,6 +93,13 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
         }
         var keep = target.Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return new(local, target, changed.ToArray(), localManifest.Files.Where(f => !keep.Contains(f.Path)).Select(f => f.Path).ToArray()) { PreferredProxyPrefix = successfulPrefix };
+    }
+
+    private static Version ProductVersion(string value)
+    {
+        var version = Version.Parse(value);
+        // Historical three-part releases are equivalent to an explicit trailing zero.
+        return new Version(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
     }
 
     public async Task<string> DownloadAsync(string root, OnlineUpdatePlan plan, UpdateSourceOptions options,

@@ -44,6 +44,7 @@ internal static class Program
             Check(placeholder.UpgradePlaceholderSource() && placeholder.ManifestUrl == UpdateSourceOptions.DefaultManifestUrl && placeholder.ProxyPrefixes.SequenceEqual(UpdateSourceOptions.DefaultProxyPrefixes), "old placeholder settings upgrade to the real feed and public proxies");
             var custom = new UpdateSourceOptions { ManifestUrl = Canonical + "version.json", ProxyPrefixes = [], DirectFirst = false, FileTimeoutSeconds = 500 };
             Check(!custom.UpgradePlaceholderSource() && custom.ManifestUrl == Canonical + "version.json" && custom.ProxyPrefixes.Length == 0 && !custom.DirectFirst && custom.FileTimeoutSeconds == 500, "saved custom source and explicit direct-only configuration stay unchanged");
+            await VersionEligibilityChecks(testRoot);
             var oldFiles = new Dictionary<string, string> { ["SkyCamera.exe"] = "old host", ["keep.dll"] = "unchanged", ["removed.dll"] = "obsolete" };
             var targetFiles = new Dictionary<string, string> { ["SkyCamera.exe"] = "new host", ["keep.dll"] = "unchanged", ["sub/new.dll"] = "new module", ["odd.part"] = "collision safe" };
             string root = Path.Combine(testRoot, "install"); WriteRelease(root, "old", oldFiles);
@@ -118,9 +119,9 @@ internal static class Program
             await Reject(() => installer.InstallPreparedAsync(prepared, root), "stale base rejected without closing hosts");
             Check(await service.CheckAsync(root, options) == null, "same release does not offer repeated update");
             File.WriteAllText(Path.Combine(installed, "keep.dll"), "corrupted");
-            var repairMeta = metadata with { ReleaseId = "repair" }; feed = Feed(repairMeta);
+            var repairMeta = metadata with { ReleaseId = "repair", Version = "0.8.9.0" }; feed = Feed(repairMeta);
             var repair = await service.CheckAsync(root, options) ?? throw new Exception("No repair plan");
-            Check(repair.Changed.Length == 1 && repair.Changed[0].Path == "keep.dll", "local corruption detected using bytes rather than old manifest alone");
+            Check(repair.Changed.Length == 1 && repair.Changed[0].Path == "keep.dll", "newer release detects local corruption using bytes rather than old manifest alone");
             string repairPrepared = await service.DownloadAsync(root, repair, options);
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(repairPrepared)!, "payload/keep.dll"), "tampered");
             await Reject(() => installer.InstallPreparedAsync(repairPrepared, root), "post-download tampering fails independent updater verification");
@@ -169,6 +170,44 @@ internal static class Program
             // Only our exact E: test directory; all test hosts are already disposed.
             if (Directory.Exists(testRoot)) Directory.Delete(testRoot, true);
         }
+    }
+    private static async Task VersionEligibilityChecks(string testRoot)
+    {
+        string root = Path.Combine(testRoot, "version-eligibility");
+        var localFiles = new Dictionary<string, string> { ["SkyCamera.exe"] = "local host", ["runtime.dll"] = "local runtime", ["old-runtime.dll"] = "old runtime" };
+        const string localId = "0.8.8.0-local-build";
+        WriteRelease(root, localId, localFiles, "0.8.8.0");
+        UpdateJson.WriteAtomic(Path.Combine(root, "active.json"), new ActiveRelease(1, localId, "0.8.8.0"));
+        var targetFiles = new Dictionary<string, string> { ["SkyCamera.exe"] = "cloud host", ["runtime.dll"] = "cloud runtime" };
+        var remote = targetFiles.Select(f => new RemoteFile(f.Key, Encoding.UTF8.GetByteCount(f.Value), Hash(Encoding.UTF8.GetBytes(f.Value)), Canonical + f.Key)).ToArray();
+        var metadata = new OssReleaseMetadata(1, "SkyCamera", "0.8.8.0-cloud-build", "0.8.8.0", "SkyCamera.exe", 1, remote);
+        byte[] feed = Feed(metadata);
+        int requests = 0;
+        using var http = new HttpClient(new Handler((request, token) => { requests++; return Task.FromResult(Response(feed)); }));
+        var service = new GeneralUpdateOssService(http);
+        var options = new UpdateSourceOptions { ManifestUrl = Canonical + "version.json", ProxyPrefixes = [] };
+        Check(await service.CheckAsync(root, options) == null, "same four-part version ignores different build identities and runtime bytes");
+        Check(requests == 1 && !Directory.Exists(Path.Combine(root, ".updates")), "same-version check reads only the manifest and creates no update transaction");
+        File.WriteAllText(Path.Combine(root, "releases", localId, "runtime.dll"), "corrupt local runtime");
+        Check(await service.CheckAsync(root, options) == null, "same version does not silently turn update checking into file repair");
+        feed = Feed(metadata with { Version = "0.8.8" });
+        Check(await service.CheckAsync(root, options) == null, "historical three-part version equals a four-part version ending in zero");
+        string localManifestPath = Path.Combine(root, "releases", localId, "release.json");
+        var localManifest = UpdateJson.Read<ReleaseManifest>(localManifestPath);
+        UpdateJson.WriteAtomic(localManifestPath, localManifest with { Version = "0.8.8" });
+        UpdateJson.WriteAtomic(Path.Combine(root, "active.json"), new ActiveRelease(1, localId, "0.8.8"));
+        feed = Feed(metadata);
+        Check(await service.CheckAsync(root, options) == null, "four-part formatting alone cannot upgrade an equal historical three-part version");
+        UpdateJson.WriteAtomic(localManifestPath, localManifest);
+        UpdateJson.WriteAtomic(Path.Combine(root, "active.json"), new ActiveRelease(1, localId, "0.8.8.0"));
+        foreach (string version in new[] { "0.8.8.1", "0.8.9.0", "0.8.10.0" })
+        {
+            feed = Feed(metadata with { Version = version, ReleaseId = version + "-cloud-build" });
+            var plan = await service.CheckAsync(root, options);
+            Check(plan is not null && plan.Changed.Length == 2 && plan.Removed.SequenceEqual(new[] { "old-runtime.dll" }), "strictly newer numeric version retains complete file comparison: " + version);
+        }
+        feed = Feed(metadata with { Version = "0.8.7.99", ReleaseId = "older-cloud-build" });
+        Check(await service.CheckAsync(root, options) == null, "older four-part version never offers an update despite a different build identity");
     }
     private static async Task<int> PrepareRelease(string installRoot, string feedPath, string outputPath)
     {
