@@ -19,8 +19,8 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal bool RestorationFailed;
         internal bool Running, Injected, InCamera, Stopping;
         internal volatile bool DroneRequested, DroneDetachRequested, DronePoseRequested, WideAngleRequested, RecordingRequested, GameFpsRequested;
-        internal volatile bool SkatingRequested, SkatingHeadingRequested;
-        internal bool SkatingActive, SkatingHeadingActive;
+        internal volatile bool SkatingRequested, SkatingHeadingRequested, SkatingUprightRequested;
+        internal bool SkatingActive, SkatingHeadingActive, SkatingUprightActive;
         internal string SkatingNotice = "动作优化已关闭。";
         internal volatile int RecordingFps = CameraRecordingRates.Default;
         internal volatile int GameFps = CameraRecordingRates.Default;
@@ -463,6 +463,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
                         if(workspace.Controller is ICameraSkatingController skating) {
                             workspace.SkatingActive = skating.SkatingActive;
                             workspace.SkatingHeadingActive = skating.SkatingHeadingActive;
+                            workspace.SkatingUprightActive = skating.SkatingUprightActive;
                             workspace.SkatingNotice = skating.SkatingNotice;
                         }
                         if (workspace.HiddenNoticePending && workspace.DroneRequested && status.Features.Drone)
@@ -544,7 +545,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
             workspace.SecondaryFailed = false; workspace.SecondaryNotice = "实验副机位预览未开启。";
             if (workspace.Controller != null) await Task.Run(workspace.Controller.Dispose);
             workspace.Controller = null;
-            workspace.SkatingRequested = workspace.SkatingActive = workspace.SkatingHeadingRequested = workspace.SkatingHeadingActive = false;
+            workspace.SkatingRequested = workspace.SkatingActive = workspace.SkatingHeadingRequested = workspace.SkatingHeadingActive = workspace.SkatingUprightRequested = workspace.SkatingUprightActive = false;
             workspace.SkatingNotice = "动作优化已关闭。";
             workspace.DronePoseRequested = workspace.DroneRequested = workspace.DroneDetachRequested = workspace.WideAngleRequested = workspace.RecordingRequested = workspace.GameFpsRequested = false;
             workspace.AspectRequested = CameraAspect.Native;

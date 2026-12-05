@@ -1177,7 +1177,9 @@ internal static partial class Program
         public CompatibilityReport Compatibility { get; set; }
         internal volatile bool SuppressFeatureConfirmation, FailInjection;
         internal bool DronePoseRepair;
-        internal volatile bool SkatingRequested, SkatingConfirmed, SkatingHeadingRequested;
+        internal volatile bool SkatingRequested, SkatingConfirmed, SkatingHeadingRequested, SkatingUprightRequested;
+        public void SetSkatingUpright(bool enabled) => SkatingUprightRequested = enabled;
+        public bool SkatingUprightActive => SkatingActive && SkatingUprightRequested;
         public void SetSkatingHeadingLock(bool enabled) => SkatingHeadingRequested = enabled;
         public bool SkatingHeadingActive => SkatingActive && SkatingHeadingRequested;
         public void SetSkatingOptimization(bool enabled) => SkatingRequested = enabled;
@@ -1225,7 +1227,7 @@ internal static partial class Program
             RecordingFps = recordingFps; GameFpsEnabled = enableGameFps; GameFps = gameFps; Filter=filter; FilterStrength=filterStrength; return new(true, InCamera, InCamera ? "ready" : "waiting", InDrone:InDrone,
                 Features: SuppressFeatureConfirmation ? default : new(enableWideAngle && InCamera, enableDrone, detachDrone && InDrone, Rotation.Enabled, Rotation.Enabled && Rotation.Smooth, DronePoseRepair && InDrone), DroneOwnership:Ownership,
                 Focus:Motion.FixedPoint&&ObservedFocus!=null?CameraFocusStatus.Active:CameraFocusStatus.Off); }
-        public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; SkatingHeadingRequested = SkatingRequested = DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
+        public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; SkatingUprightRequested = SkatingHeadingRequested = SkatingRequested = DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
     }
     private static async Task Wait(Func<bool> ready)
     {

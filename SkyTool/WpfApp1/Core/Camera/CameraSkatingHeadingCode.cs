@@ -7,6 +7,7 @@ internal static class CameraSkatingHeadingCode
 {
     internal static void Emit(CandleHookCode.Builder c)
     {
+        c.Hex("4183BB"); c.Bytes(System.BitConverter.GetBytes(CameraSkatingController.HeadingEnabled)); c.Hex("01"); c.Jcc(0x85, "heading-done");
         foreach (int column in new[] { 0x80, 0x90, 0xA0 })
             foreach (int axis in new[] { 0, 4, 8 }) {
                 c.Hex("8B86"); c.Bytes(System.BitConverter.GetBytes(column + axis));

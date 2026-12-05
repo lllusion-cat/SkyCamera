@@ -384,6 +384,121 @@ internal static class CameraSkatingChecks
                     check(automatic(animation,source,headingXmmHook,player)==BitConverter.SingleToInt32Bits(.1f),
                         "model heading preserves the native evaluator SSE inputs");
                     check(IReadHeading(CameraSkatingController.HeadingFrame)==101,"heading confirmation records an actual native render frame");
+                    byte[] postureCode = CameraSkatingController.Build(site.Kind,data,module,
+                        Code(Convert.FromHexString("B803000000C3")),headingIndex);
+                    check(postureCode.Length <= CameraSkatingController.SlotBytes,
+                        "combined heading and upright machine code fits the allocated executable slot: " + postureCode.Length);
+                    void Tilted(float yaw, float pitch=.32f, float roll=-.45f, float sx=.7f, float sy=1.2f, float sz=1.9f) {
+                        var rotation=System.Numerics.Quaternion.CreateFromYawPitchRoll(yaw,pitch,roll);
+                        var columns=new[]{System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX,rotation)*sx,
+                            System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitY,rotation)*sy,
+                            System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ,rotation)*sz};
+                        for(int column=0;column<3;column++) {
+                            var v=columns[column]; int offset=0x80+16*column;
+                            I(animation+offset,BitConverter.SingleToInt32Bits(v.X));
+                            I(animation+offset+4,BitConverter.SingleToInt32Bits(v.Y));
+                            I(animation+offset+8,BitConverter.SingleToInt32Bits(v.Z));
+                            I(animation+offset+12,BitConverter.SingleToInt32Bits(.125f*(column+1)));
+                        }
+                    }
+                    float Length(int offset) => MathF.Sqrt(F(animation+offset)*F(animation+offset)
+                        +F(animation+offset+4)*F(animation+offset+4)+F(animation+offset+8)*F(animation+offset+8));
+                    void UprightStart() {
+                        Height(); I(renderer+0x17C0,101); I(data,1); B(player+0xB930,1);Q(animation+0x53F8,player);
+                        I(data+CameraSkatingController.HeadingEnabled,0); I(data+CameraSkatingController.HeadingReady,0);
+                        I(data+CameraSkatingController.UprightEnabled,1);I(data+CameraSkatingController.UprightApplied,0);
+                    }
+                    foreach(string action in CameraSkatingController.Actions)
+                        foreach(float yaw in new[]{-3.1f,-1.7f,0f,1.7f,3.1f})
+                            foreach(float mirror in new[]{1f,-1f}) {
+                                UprightStart(); Q(animation+8,unchecked((long)CameraDronePoseController.Hash(action)));
+                                Tilted(yaw, .32f, -.45f, mirror*.7f);
+                                float forwardX=F(animation+0xA0),forwardZ=F(animation+0xA8);
+                                float horizontal=MathF.Sqrt(forwardX*forwardX+forwardZ*forwardZ);
+                                byte[] actorBefore=Read(avatar,0xC000),physicalBefore=Read(source,0x1000),graphBefore=Read(animation,0x6000);
+                                automatic(animation,source,headingHook,player);
+                                check(F(animation+0x84)==0 && F(animation+0x90)==0 && F(animation+0x98)==0
+                                    && F(animation+0xA4)==0 && Math.Abs(F(animation+0x94)-1.2f)<.00001f,
+                                    action+" stays upright during curved skating at "+yaw+" mirrored "+mirror);
+                                check(Math.Abs(F(animation+0xA0)/Length(0xA0)-forwardX/horizontal)<.00001f
+                                    &&Math.Abs(F(animation+0xA8)/Length(0xA0)-forwardZ/horizontal)<.00001f
+                                    &&IReadHeading(CameraSkatingController.HeadingReady)==0,
+                                    "upright without heading lock follows each fresh native turn");
+                                check(Math.Abs(Length(0x80)-.7f)<.00001f &&Math.Abs(Length(0x90)-1.2f)<.00001f
+                                    &&Math.Abs(Length(0xA0)-1.9f)<.00001f
+                                    && Math.Sign(F(animation+0x80)*F(animation+0xA8)-F(animation+0x88)*F(animation+0xA0))==Math.Sign(mirror),
+                                    "upright retains nonuniform model scale and mirrored handedness");
+                                byte[] graphAfter=Read(animation,0x6000);
+                                check(Read(avatar,0xC000).SequenceEqual(actorBefore)&&Read(source,0x1000).SequenceEqual(physicalBefore)
+                                    &&graphBefore.Take(0x80).SequenceEqual(graphAfter.Take(0x80))
+                                    &&graphBefore.Skip(0xB0).SequenceEqual(graphAfter.Skip(0xB0))
+                                    &&Enumerable.Range(0,3).All(i=>F(animation+0x8C+16*i)==.125f*(i+1)),
+                                    "upright preserves translation, W lanes, skeleton, full animation, velocity, inertia and collision");
+                                check(IReadHeading(CameraSkatingController.UprightApplied)==1
+                                    &&IReadHeading(CameraSkatingController.UprightFrame)==101,"upright status confirms an executed valid model frame");
+                            }
+                    UprightStart();I(data+CameraSkatingController.HeadingEnabled,1);Tilted(.6f);
+                    automatic(animation,source,headingHook,player);
+                    foreach(float yaw in new[]{-2.8f,0f,1.7f}) {
+                        Tilted(yaw);automatic(animation,source,headingHook,player);
+                        check(Math.Abs(F(animation+0xA0)/1.9f-MathF.Sin(.6f))<.00001f
+                            &&Math.Abs(F(animation+0xA8)/1.9f-MathF.Cos(.6f))<.00001f &&F(animation+0xA4)==0
+                            &&F(animation+0x90)==0&&F(animation+0x98)==0,"upright combines with heading lock while preserving the captured facing");
+                    }
+                    I(data+CameraSkatingController.UprightEnabled,0);Tilted(2f);automatic(animation,source,headingHook,player);
+                    check(Math.Abs(F(animation+0xA4)+MathF.Sin(.32f)*1.9f)<.00001f,
+                        "disabling upright restores fresh native lean while heading remains active");
+                    I(data+CameraSkatingController.HeadingEnabled,0);I(data+CameraSkatingController.UprightEnabled,1);Tilted(-1.2f);
+                    automatic(animation,source,headingHook,player);
+                    check(Math.Abs(F(animation+0xA0)/1.9f-MathF.Sin(-1.2f))<.00001f &&F(animation+0xA4)==0,
+                        "disabling heading preserves upright and immediately allows native yaw changes");
+                    foreach(var guard in new (string Name,Action Change)[]{
+                        ("both options off",()=>I(data+CameraSkatingController.UprightEnabled,0)),("skating off",()=>I(data,0)),
+                        ("stale heartbeat",()=>I(renderer+0x17C0,221)),("remote receiver",()=>B(player+0xB930,0)),
+                        ("wrong owner",()=>Q(animation+0x53F8,player+8)),("body changed",()=>Q(data+1216,source+8)),
+                        ("airborne",()=>B(source+0xD30,1)),("non-ground state",()=>B(source+0x1D0,1)),
+                        ("invalid ground",()=>I(source+0x164,BitConverter.SingleToInt32Bits(float.NaN))),
+                        ("other emote",()=>Q(animation+8,1234)),("flight mode",()=>I(animation+0x3468,1)),
+                        ("NaN matrix",()=>I(animation+0x90,BitConverter.SingleToInt32Bits(float.NaN))),
+                        ("infinite matrix",()=>I(animation+0x84,BitConverter.SingleToInt32Bits(float.PositiveInfinity))),
+                        ("overflow norm",()=>I(animation+0x84,BitConverter.SingleToInt32Bits(float.MaxValue))),
+                        ("collapsed column",()=>{I(animation+0x90,0);I(animation+0x94,0);I(animation+0x98,0);}),
+                        ("vertical forward",()=>{I(animation+0xA0,0);I(animation+0xA8,0);}),
+                        ("singular basis",()=>{for(int i=0;i<3;i++)I(animation+0x90+4*i,IReadHeadingFromAnimation(0x80+4*i));})}) {
+                        UprightStart();Tilted(1.5f);guard.Change();byte[] matrixBefore=Read(animation+0x80,64);
+                        automatic(animation,source,headingHook,player);
+                        check(Read(animation+0x80,64).SequenceEqual(matrixBefore)
+                            &&IReadHeading(CameraSkatingController.UprightApplied)==0,"upright leaves the entire native matrix intact for "+guard.Name);
+                    }
+                    int IReadHeadingFromAnimation(int offset) => Marshal.ReadInt32((IntPtr)(animation+offset));
+                    UprightStart();Tilted(1f);
+                    check(automatic(animation,source,headingXmmHook,player)==BitConverter.SingleToInt32Bits(.1f),
+                        "upright restores native SSE arguments after a successful correction");
+                    long sseInput=Alloc(),sseOutput=Alloc();
+                    byte[] sseBytes=Enumerable.Range(0,128).Select(i=>(byte)(i*17+3)).ToArray();
+                    Marshal.Copy(sseBytes,0,(IntPtr)sseInput,128);
+                    byte[] savedPrefix=prefix;string savedCleanup=callerCleanup;
+                    prefix=Join(prefix,"4883EC200F1134240F117C241048B8",sseInput);
+                    for(int i=0;i<8;i++) prefix=Join(prefix,new byte[]{0x0F,0x10,(byte)(0x40+i*8),(byte)(16*i)});
+                    callerCleanup="0F1034240F107C24104883C4205D";
+                    byte[] storeSse=Join("48B8",sseOutput);
+                    for(int i=0;i<8;i++)storeSse=Join(storeSse,new byte[]{0x0F,0x11,(byte)(0x40+i*8),(byte)(16*i)});
+                    long allSseHook=Code(CameraSkatingController.Build(site.Kind,data,module,Code(Join(storeSse,"B803000000C3")),headingIndex));
+                    var sseCaller=Caller(0xCA4900);
+                    foreach(bool invalid in new[]{false,true}) {
+                        UprightStart();Tilted(1f);if(invalid)I(animation+0x94,BitConverter.SingleToInt32Bits(float.NaN));
+                        sseCaller(animation,source,allSseHook,player);
+                        check(Read(sseOutput,128).SequenceEqual(sseBytes),
+                            "upright preserves every 128-bit SSE lane including nonvolatile registers on "+(invalid?"invalid":"valid")+" frames");
+                    }
+                    prefix=savedPrefix;callerCleanup=savedCleanup;
+                    UprightStart();Tilted(1f);I(data+CameraSkatingController.UprightEnabled,0);
+                    long postureFlagsHook=Code(CameraSkatingController.Build(site.Kind,data,module,Code(Convert.FromHexString("9C58C3")),headingIndex));
+                    long nativePostureFlags=automatic(animation,source,postureFlagsHook,player)&0x8D5;
+                    I(data+CameraSkatingController.UprightEnabled,1);Tilted(1f);
+                    check((automatic(animation,source,postureFlagsHook,player)&0x8D5)==nativePostureFlags,
+                        "upright preserves native arithmetic flags through the original matrix continuation");
+                    I(data+CameraSkatingController.UprightEnabled,0);I(data+CameraSkatingController.UprightApplied,0);
                     I(data+CameraSkatingController.HeadingEnabled,0);I(data+CameraSkatingController.HeadingReady,0);I(data+1240,0);
                     int IReadHeading(int offset) => Marshal.ReadInt32((IntPtr)(data+offset));
                 }

@@ -41,6 +41,18 @@
        <TextBlock Text="只固定人物面对的方向，速度、惯性、滑行转向与完整动作保持原样。" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,6,0,0"/>
       </StackPanel>
      </Grid>
+     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,22"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <local:FeatureStateButton x:Name="UprightSwitch" Content="禁止倾斜" Style="{StaticResource FeatureStateButtonStyle}" Width="116" Height="70"
+       VerticalAlignment="Top" IsEnabled="False" Checked="UprightChanged" Unchecked="UprightChanged"
+       AutomationProperties.Name="滑冰背手禁止倾斜" ToolTip="背手滑冰时保持身体竖直，可与定向分别开启。"/>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+       <TextBlock Text="保持身体竖直" FontWeight="SemiBold"/>
+       <TextBlock x:Name="UprightStatusText" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,7,0,0"/>
+       <TextBlock Text="曲线滑行时保持重心竖直，保留滑冰速度、惯性、转向及完整背手动作；可与定向同时开启。" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,6,0,0"/>
+      </StackPanel>
+     </Grid>
     </StackPanel>
    </Border>
    <Border Style="{StaticResource SurfaceCard}" Padding="18">

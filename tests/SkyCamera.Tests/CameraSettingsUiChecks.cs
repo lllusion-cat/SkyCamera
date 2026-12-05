@@ -175,7 +175,7 @@ internal static partial class Program
         var dialog=new UpdateInformationWindow(store){Owner=owner};
         Check(!store.HasSeen(AppInformation.Version),"constructing the update window does not prematurely mark its content read");
         dialog.Show();await Wait(()=>store.HasSeen(AppInformation.Version));
-        Check(((TextBlock)dialog.FindName("UpdateLogText")).Text.Contains("滑冰背手修补")
+        Check(((TextBlock)dialog.FindName("UpdateLogText")).Text.Contains("滑冰背手禁止倾斜")
             && ((TextBlock)dialog.FindName("UpdateVersionText")).Text.Contains(AppInformation.Version),
             "update dialog renders its bundled release text before recording the first display");
         Render(dialog,"update-info-light");

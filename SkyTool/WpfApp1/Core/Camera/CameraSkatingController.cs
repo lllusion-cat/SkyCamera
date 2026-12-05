@@ -10,6 +10,8 @@ internal interface ICameraSkatingController
     void SetSkatingOptimization(bool enabled);
     void SetSkatingHeadingLock(bool enabled);
     bool SkatingHeadingActive { get; }
+    void SetSkatingUpright(bool enabled);
+    bool SkatingUprightActive { get; }
     bool SkatingActive { get; }
     string SkatingNotice { get; }
 }
@@ -20,11 +22,12 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
 {
     internal enum Kind { StartMotion, MovementCommand, Release, Stop, Cancel, NodeCompletion, PhysicsMotion, ModelHeight, AnimationMotion, TaskMotionExit }
     internal sealed record Site(Kind Kind, int Rva, byte[] Original);
-    internal const int SlotBytes = 2048, CodeBytes = 45056;
+    internal const int SlotBytes = 3072, CodeBytes = 65536;
     internal const int MetadataOffset = 944, CancellationOffset = 976, SiteCountersOffset = 1024;
     internal const int ActivationFrameOffset = 112, ActivationReleaseOffset = 116;
     internal const int HeadingSite = 0x1AE3446;
     internal const int HeadingEnabled = 1264, HeadingReady = 1268, HeadingX = 1272, HeadingZ = 1276, HeadingFrame = 1280;
+    internal const int UprightEnabled = 1284, UprightFrame = 1288, UprightApplied = 1292;
     internal const int MotionVector = 0x1B33870;
     private const int Command = CameraDronePoseController.CommandSite;
     // Only local locomotion call sites: the shared command entry remains owned
@@ -50,7 +53,7 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
         // that local only, before the model matrix and skeleton are evaluated.
         new Site(Kind.ModelHeight, 0x1ADB3E9, Convert.FromHexString("488B8DA0120000")),
         // Final native model basis, before its existing terrain translation.
-        // The optional heading lock rotates this render basis only.
+        // Optional heading and upright controls change this render basis only.
         new Site(Kind.ModelHeight, HeadingSite, Convert.FromHexString("4889F14881C180000000")),
         // Native movement predicates reach this block after dispatching Move
         // and immediately terminate the task. The protected graph then loops
@@ -85,6 +88,9 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
     internal bool HeadingActive => Active && _cave != 0 && memory.Int32(Data + HeadingEnabled) == 1
         && memory.Int32(Data + HeadingReady) == 1
         && unchecked((uint)(memory.Int32(_renderer + 0x17C0) - memory.Int32(Data + HeadingFrame))) <= 120;
+    internal bool UprightActive => Active && _cave != 0 && memory.Int32(Data + UprightEnabled) == 1
+        && memory.Int32(Data + UprightApplied) == 1
+        && unchecked((uint)(memory.Int32(_renderer + 0x17C0) - memory.Int32(Data + UprightFrame))) <= 120;
     internal string Notice { get; private set; } = "动作优化已关闭。";
 
     internal static byte[] Build(Kind kind, long data, long module, long continuation, int siteIndex = -1)
@@ -205,7 +211,9 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
             c.Jump("native");
         }
         if (heading) {
-            c.Hex("4183BB"); c.Bytes(BitConverter.GetBytes(HeadingEnabled)); c.Hex("01"); c.Jcc(0x85, "native");
+            c.Hex("4183BB"); c.Bytes(BitConverter.GetBytes(HeadingEnabled)); c.Hex("01"); c.Jcc(0x84, "posture-enabled");
+            c.Hex("4183BB"); c.Bytes(BitConverter.GetBytes(UprightEnabled)); c.Hex("01"); c.Jcc(0x85, "native");
+            c.Label("posture-enabled");
             c.Hex("488B85A0120000493B83C0040000"); c.Jcc(0x85, "native");
             c.Hex("80B8300D000000"); c.Jcc(0x85, "native");
             c.Hex("80B8D001000000"); c.Jcc(0x85, "native");
@@ -218,6 +226,7 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
         if (siteIndex >= 0) { c.Hex("49FF83"); c.Bytes(BitConverter.GetBytes(SiteCountersOffset + siteIndex * 8)); }
         if (heading) {
             CameraSkatingHeadingCode.Emit(c);
+            CameraSkatingUprightCode.Emit(c);
             Pop(c); c.Bytes(original); Jump(c, continuation);
         } else if (kind == Kind.TaskMotionExit) {
             // Return through this native update's own epilogue. Next frame it
@@ -317,7 +326,7 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
         }
         _complete = true;
     }
-    internal void Update(bool enabled, long context, long player, bool headingLocked = false)
+    internal void Update(bool enabled, long context, long player, bool headingLocked = false, bool upright = false)
     {
         if (!enabled) { Disarm(); return; }
         if (_cave == 0) Install();
@@ -334,6 +343,10 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
         ulong hash = BitConverter.ToUInt64(memory.Read(animation + 8, 8));
         Active = memory.Int32(animation + 0x3468) == 8 && Actions.Any(a => CameraDronePoseController.Hash(a) == hash);
         ObserveRestHeight(player, animation);
+        if ((memory.Int32(Data + UprightEnabled) == 1) != upright) {
+            memory.Write(Data + UprightEnabled, new byte[12]);
+            if (upright) memory.Write(Data + UprightEnabled, BitConverter.GetBytes(1));
+        }
         if ((memory.Int32(Data + HeadingEnabled) == 1) != headingLocked) {
             memory.Write(Data + HeadingEnabled, BitConverter.GetBytes(0));
             memory.Write(Data + HeadingReady, new byte[16]);
@@ -355,6 +368,7 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
         if (body != _heightBody || scale != _heightScale) {
             memory.Write(Data + 1240, BitConverter.GetBytes(0));
             memory.Write(Data + HeadingReady, new byte[16]);
+            memory.Write(Data + UprightFrame, new byte[8]);
             _heightSamples = 0; _heightBody = body; _heightScale = scale;
             memory.Write(Data + 1216, BitConverter.GetBytes(body));
             memory.Write(Data + 1236, BitConverter.GetBytes(scale));
@@ -379,6 +393,8 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
         ModelHeight = new { Ready = memory.Int32(Data + 1240) == 1, RestClearance = memory.Float(Data + 1232), Scale = memory.Float(Data + 1236), Correction = memory.Float(Data + 1244) },
         HeadingLock = new { Requested = memory.Int32(Data + HeadingEnabled) == 1, Active = HeadingActive,
             Captured = memory.Int32(Data + HeadingReady) == 1, X = memory.Float(Data + HeadingX), Z = memory.Float(Data + HeadingZ) },
+        Upright = new { Requested = memory.Int32(Data + UprightEnabled) == 1, Active = UprightActive,
+            Applied = memory.Int32(Data + UprightApplied) == 1, Frame = memory.Int32(Data + UprightFrame) },
         AnimationMotion = new { VelocityX = memory.Float(Data + 1248), VelocityZ = memory.Float(Data + 1252) },
         LastCancellation = Convert.ToHexString(memory.Read(Data + CancellationOffset, 24)),
         Sites = Sites.Select((s, index) => new { Site = s.Rva == HeadingSite ? "ModelHeading" : s.Kind.ToString(), Rva = $"0x{s.Rva:X}",
@@ -395,7 +411,7 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
             memory.Write(Data, BitConverter.GetBytes(0));
             memory.Write(Data + ActivationFrameOffset, new byte[8]);
             memory.Write(Data + 1240, BitConverter.GetBytes(0));
-            memory.Write(Data + HeadingEnabled, new byte[20]);
+            memory.Write(Data + HeadingEnabled, new byte[32]);
             _heightBody = 0; _heightSamples = 0;
         }
     }

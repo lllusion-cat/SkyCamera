@@ -46,7 +46,9 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
     private bool _dronePoseRequested;
     public void SetDronePoseRepair(bool enabled) => _dronePoseRequested = enabled;
     private CameraSkatingController _skating;
-    private bool _skatingRequested, _skatingHeadingRequested;
+    private bool _skatingRequested, _skatingHeadingRequested, _skatingUprightRequested;
+    public void SetSkatingUpright(bool enabled) => _skatingUprightRequested = enabled;
+    public bool SkatingUprightActive => _skating?.UprightActive == true;
     public bool SkatingHeadingActive => _skating?.HeadingActive == true;
     public void SetSkatingHeadingLock(bool enabled) => _skatingHeadingRequested = enabled;
     public bool SkatingActive => _skating?.Active == true;
@@ -159,7 +161,7 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             if (LocalActorResolver.Resolve(_memory, _layout) != actor) throw new InvalidDataException("角色正在切换");
             try {
                 if (_skatingRequested) _skating ??= new CameraSkatingController(_memory);
-                _skating?.Update(_skatingRequested, actor.Context, actor.Player, _skatingHeadingRequested);
+                _skating?.Update(_skatingRequested, actor.Context, actor.Player, _skatingHeadingRequested, _skatingUprightRequested);
                 SkatingNotice = _skating?.Notice ?? "动作优化已关闭。";
             } catch (Exception ex) { _skating?.Disarm(); SkatingNotice = "滑冰背手暂缓：" + ex.Message; }
             string rotationError = null;

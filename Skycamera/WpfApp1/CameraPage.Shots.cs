@@ -82,6 +82,7 @@ public partial class CameraPage
         if(w.Controller is ICameraSkatingController skating) {
             skating.SetSkatingOptimization(w.SkatingRequested);
             skating.SetSkatingHeadingLock(w.SkatingRequested && w.SkatingHeadingRequested);
+            skating.SetSkatingUpright(w.SkatingRequested && w.SkatingUprightRequested);
         }
         if(w.Controller is ICameraDronePoseController pose)pose.SetDronePoseRepair(w.DronePoseRequested);
         if(w.Controller is ICameraSubjectController subject)subject.SetSubject(w.SubjectRequest);
@@ -94,7 +95,7 @@ public partial class CameraPage
             visuals.SetRouteVisuals(manual?preview:w.Route,manual?w.ShowManualRoute:w.ShowWorldRoute,manual?w.ShowManualCameras:w.ShowWorldCameras);
         }
         SkyCameraDebug.Changed($"request:{w.Target.ProcessId}:{w.Target.CreatedFileTime}", "camera.request", new {
-            w.Target, Look = look, Drone = w.DroneRequested, DroneLocked = w.DroneDetachRequested, DronePoseRepair = w.DronePoseRequested, Skating = w.SkatingRequested, SkatingHeading = w.SkatingHeadingRequested,
+            w.Target, Look = look, Drone = w.DroneRequested, DroneLocked = w.DroneDetachRequested, DronePoseRepair = w.DronePoseRequested, Skating = w.SkatingRequested, SkatingHeading = w.SkatingHeadingRequested, SkatingUpright = w.SkatingUprightRequested,
             Recording = w.RecordingRequested, w.RecordingFps, GameFpsEnabled = w.GameFpsRequested, w.GameFps,
             w.Zoom, w.Motion, w.Orbit, Rotation=w.Rotation with { Keys=_rotationKeys }, w.RouteTargetHighlight, w.RouteTargetSeeThrough, RouteTarget = w.Route.Target,
             w.ShowWorldRoute, w.ShowWorldCameras, w.ShowManualRoute, w.ShowManualCameras,
