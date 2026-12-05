@@ -2,7 +2,7 @@
 
 日期：2026-12-05。状态：第一阶段已实施，以下目标结构中的完整 UI／会话分离仍在迁移。
 
-后续增量：已接入 GeneralUpdate OSS 在线更新，详见 [GENERALUPDATE-OSS.md](GENERALUPDATE-OSS.md)。本页以下“本轮”指前一轮模块化基础。当前设置默认检查公开仓库 `lllusion-cat/SkyCamera-Update` 的 version.json，支持直连及三条用户指定的代理备用线路，只下载变化文件并交由独立更新器应用，历史版本保留近三次；本轮生成本地发布附件，远端 Release 上传另行执行。
+后续增量：已接入 GeneralUpdate OSS 在线更新，详见 [GENERALUPDATE-OSS.md](GENERALUPDATE-OSS.md)。本页以下“本轮”指前一轮模块化基础。当前设置默认检查公开仓库 `lllusion-cat/SkyCamera-Update` 的 version.json，设置页隐藏来源地址，后台对直连及三条代理并行测速择优，只下载变化文件并交由独立更新器应用，历史版本保留近三次；本轮生成本地发布附件，远端 Release 上传另行执行。
 
 ## 本轮实际落地范围
 

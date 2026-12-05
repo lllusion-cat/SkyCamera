@@ -11,7 +11,8 @@ Update.Contracts/IncrementalProtocol.cs   完整文件索引、已下载任务�
 Update.Client/                          主程序更新检查与下载模块
   IUpdateCheckService                   CheckAsync / DownloadAsync
   GeneralUpdateOssService               GeneralUpdate OSS 适配、实际本地哈希比较
-  UpdateSourceOptions                  HTTPS 代理拼接、超时与来源顺序
+  UpdateSourceOptions                  HTTPS 代理拼接、超时与候选来源
+  UpdateRouteSelector                  并行测量、限量 Range 采样、路线排名
   BoundedDownloadHandler               限制实际传输体积
 Updater/ExternalUpdateInstaller.cs       独立进程组装、复核、安全退出、健康检查、激活
 Update.Contracts/ReleaseRetention.cs     安装后保留当前版本及最近两个旧版本
@@ -22,13 +23,13 @@ updates/version.schema.json             清单格式定义
 updates/update-source.example.json      代理降级配置示例
 ```
 
-接口独立于 WPF，网络操作异步执行。设置页提供保存更新来源、检查、下载并安装、取消；检查不会自动关闭程序或连接游戏。默认更新仓库为 `lllusion-cat/SkyCamera-Update`，源码私有仓库不参与客户端更新。新安装包包含安装根 `update-source.json`，缺少配置时使用内置默认值；旧 OWNER/REPO 占位来源在界面自动迁至真实地址，已有自定义来源、空代理列表和代理优先偏好保留。页面切走不会取消下载。
+接口独立于 WPF，网络操作异步执行。设置页仅提供检查、下载并安装、取消及进度，隐藏清单 URL、代理列表、优先顺序和来源保存按钮；错误详情仅进入 Debug 日志。检查不会自动关闭程序或连接游戏。默认更新仓库为 `lllusion-cat/SkyCamera-Update`，源码私有仓库不参与客户端更新。新安装包包含安装根 `update-source.json`，缺少配置时使用内置默认值；旧 OWNER/REPO 占位来源自动迁至真实地址，已有自定义内部来源和空代理列表保留。页面切走不会取消下载。
 
 ## 更新时序
 
 1. 主程序异步读取远端 `version.json`，最多 8 MiB；标准 OSS 解析器与扩展验证处理同一份字节，防止两次网络请求产生不同结果。按数字产品版本、PubTime 选择最新记录，只有远端产品版本严格高于本地才提供更新；同版本或更低版本返回“当前已是最新版本”，不同 ReleaseId、运行库和文件哈希不改变这一判断。历史三段版本按末尾补零与四段版本比较。ReleaseId 仅用于安装隔离，修订必须发布更高的产品版本。
 2. 确认有更高版本后，对目标每个文件计算本地实际长度和 SHA-256；相同文件不下载，缺失／损坏也计入增量。比较完整目标集合得到移除项，不依赖服务端给出删除命令。同版本检查不作为自动修复入口。
-3. 只下载变化文件到安装根 `.updates/downloads/<唯一ID>/payload/`。首先使用清单检查成功的线路，避免每个文件重新等待受阻直连；长度或哈希错误、HTTP 错误、超时均切换来源，后续文件复用新的成功线路。移出设置的线路不会被继续使用。取消会停止降级并清理本次未完成下载。下载及校验全部完成后才原子生成 `prepared.json`。
+3. 只下载变化文件到安装根 `.updates/downloads/<唯一ID>/payload/`。下载前并行采样最大的变化文件，每路线最多读取 256 KiB，统一 4 秒超时，按相同字节数的耗时排序。服务器忽略 Range 时也只读取采样上限并释放响应；拒绝 Range 的路线保留为普通 GET 后备。完整小文件额外核对 SHA-256，大文件采样不代替正式下载后的完整哈希校验。长度或哈希错误、HTTP 错误、超时均切换来源，后续文件复用新的成功路线，不逐文件重复测速。取消会停止全部测速和降级并清理本次未完成下载。下载及校验全部完成后才原子生成 `prepared.json`。
 4. 主程序启动独立 `SkyCamera.Updater.exe --apply <prepared.json> --root <安装根>`，自己不替换 EXE/DLL，也不先强制退出。更新器从增量下载和基础版本的未变文件复制组成新的完整候选目录，再次逐文件校验。
 5. 安装锁内复核基础版本仍匹配，再向该安装根的全部宿主发出退出请求。宿主沿现有流程恢复各账号、释放资源和锁并写入凭据；更新器检查 PID、创建时间、镜像路径和凭据并等待进程真正退出。失败时停止更新，不强杀主程序或游戏。
 6. 独立 HealthCheck 加载真实宿主与 WPF 资源，永不向游戏注入。通过后原子提交 `active.json`，随后启动新版主程序；健康失败保留旧激活入口，提交中断由原恢复逻辑处理。
@@ -67,13 +68,13 @@ updates/update-source.example.json      代理降级配置示例
 
 ## 代理前缀与失败降级
 
-安装根 `update-source.json` 可手动编辑，也可在设置中保存。默认模板见 `updates/update-source.example.json`，按用户指定预设三条公共线路：`https://gh-proxy.com/`、`https://ghproxy.net/`、`https://ghproxy.homeboyc.cn/`。可调整顺序、移除线路或清空代理只用直连；公共线路是否可用以实际请求及哈希校验结果为准。
+安装根 `update-source.json` 是内部配置，设置页不显示或编辑地址。默认模板见 `updates/update-source.example.json`，预设 GitHub 直连及三条公共线路：`https://gh-proxy.com/`、`https://ghproxy.net/`、`https://ghproxy.homeboyc.cn/`。开发诊断时仍可手动编辑；公共线路是否可用以实际请求及哈希校验结果为准。
 
 拼接规则是 `代理前缀 + 完整原始 HTTPS URL`，不是 URL 编码，也不是替换 GitHub 域名。例如前缀 `https://proxy-a.example/`，实际请求是 `https://proxy-a.example/https://github.com/OWNER/REPO/releases/download/tag/file.bin`。查询串模板型代理不属于本协议。
 
-- DirectFirst=true：GitHub 直连 → gh-proxy.com → ghproxy.net → ghproxy.homeboyc.cn。
-- DirectFirst=false：gh-proxy.com → ghproxy.net → ghproxy.homeboyc.cn → GitHub 直连。
-- 每次检查按所选优先顺序开始；本次下载优先复用检查成功的线路，失败后仍按可用候选降级，成功线路只在本次任务内记录。
+- 每次检查并行读取全部候选清单并校验，在最新产品版本及发布时间相同时选择耗时最短者。较快的旧缓存不能遮蔽新版。
+- 下载前重新测量文件传输速度；短样本反映当前连接建立和传输的综合耗时，不保证后续网络速度不变。失败按测量排名降级，成功路线仅在本次任务内复用。
+- DirectFirst 仅保留为同速及全部测速失败时的后备顺序，不能覆盖真实测速排名；既有自定义、仅直连配置仍可读取。
 - 清单每来源默认 15 秒、文件每来源默认 300 秒，客户端连接超时为 10 秒；每个来源最多尝试一次，不无限重试。调用方取消后立即停止其他来源。
 - 不完整流、超长响应、错误 HTML、JSON 错误、HTTP 错误及校验不符均不能激活更新。
 

@@ -211,7 +211,7 @@ jobs:
             $payload = @{
               tag_name = $env:RELEASE_TAG; target_commitish = $env:PUBLIC_TARGET_SHA
               name = "SkyCamera $env:RELEASE_TAG"; draft = $true; prerelease = $false; make_latest = 'false'
-              body = "SkyCamera $env:APP_VERSION for Windows x64.`n`nDownload the win-x64 ZIP for a complete installation. Online updates use version.json and content-addressed file attachments.`n`n$marker"
+              body = "SkyCamera $env:APP_VERSION（Windows x64）`n`n首次安装请下载 [SkyCamera-$env:APP_VERSION-win-x64.zip](https://github.com/$env:UPDATE_REPOSITORY/releases/download/$env:RELEASE_TAG/SkyCamera-$env:APP_VERSION-win-x64.zip)，完整解压后运行 SkyCamera.exe。已有用户可在设置中检查更新，或导入 -update.zip 离线更新包。`n`n更新设置隐藏清单地址与备用路线；后台并行检查默认四条路线，下载前用同一文件样本测速择优，失败自动切换。只有更高产品版本才提示升级，完整下载继续校验长度与 SHA-256。`n`nfile-*.bin 和 version.json 供文件级增量更新使用，无需手动逐个下载。`n`n$marker"
             } | ConvertTo-Json
             $release = Invoke-RestMethod "$api/releases" -Method Post -Headers $headers -ContentType 'application/json' -Body $payload -TimeoutSec 120
             if (!$release.id -or !$release.draft -or $release.tag_name -cne $env:RELEASE_TAG) { throw 'Release creation returned unexpected metadata.' }

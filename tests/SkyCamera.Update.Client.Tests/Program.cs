@@ -7,7 +7,7 @@ using SkyCamera.Update;
 using SkyCamera.Update.Client;
 using SkyCamera.Updater;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _checks;
     private const string Canonical = "https://github.com/sky-example/camera/releases/download/vtest/";
@@ -45,6 +45,7 @@ internal static class Program
             var custom = new UpdateSourceOptions { ManifestUrl = Canonical + "version.json", ProxyPrefixes = [], DirectFirst = false, FileTimeoutSeconds = 500 };
             Check(!custom.UpgradePlaceholderSource() && custom.ManifestUrl == Canonical + "version.json" && custom.ProxyPrefixes.Length == 0 && !custom.DirectFirst && custom.FileTimeoutSeconds == 500, "saved custom source and explicit direct-only configuration stay unchanged");
             await VersionEligibilityChecks(testRoot);
+            await RouteSelectionChecks(testRoot, workspace);
             var oldFiles = new Dictionary<string, string> { ["SkyCamera.exe"] = "old host", ["keep.dll"] = "unchanged", ["removed.dll"] = "obsolete" };
             var targetFiles = new Dictionary<string, string> { ["SkyCamera.exe"] = "new host", ["keep.dll"] = "unchanged", ["sub/new.dll"] = "new module", ["odd.part"] = "collision safe" };
             string root = Path.Combine(testRoot, "install"); WriteRelease(root, "old", oldFiles);
@@ -73,7 +74,7 @@ internal static class Program
             string prepared = await service.DownloadAsync(root, plan, options);
             Check(!requests.Any(r => r.EndsWith("keep.dll")), "unchanged runtime never requested over network");
             Check(!requests.Any(r => r.EndsWith("full.zip")), "incremental transfer never downloads whole package");
-            Check(requests.Count == plan.Changed.Length && requests.All(r => r.StartsWith("https://working.example/")), "all changed files reuse the successful route without retrying blocked direct access");
+            Check(requests.Count == plan.Changed.Length + 3 && requests.Skip(3).All(r => r.StartsWith("https://working.example/")), "one bounded speed comparison selects the working route for all changed files");
             Check(File.Exists(prepared) && !Directory.GetFiles(Path.GetDirectoryName(prepared)!, "incoming-*.part").Any(), "prepared task published only after download verification; partial files cleared");
             var rerouteRequests = new List<string>();
             using (var rerouteHttp = new HttpClient(new Handler((request, token) =>
@@ -86,8 +87,8 @@ internal static class Program
             {
                 var rerouteService = new GeneralUpdateOssService(rerouteHttp);
                 string rerouted = await rerouteService.DownloadAsync(root, plan, options);
-                Check(File.Exists(rerouted) && rerouteRequests.Take(3).Select(r => new Uri(r).Host).SequenceEqual(new[] { "working.example", "github.com", "broken.example" }), "corrupt preferred proxy and failed direct route fall back to the next proxy");
-                Check(rerouteRequests.Count == plan.Changed.Length + 2 && rerouteRequests.Skip(3).All(r => r.StartsWith("https://broken.example/")), "later files remember the replacement route after a hash failure");
+                Check(File.Exists(rerouted) && rerouteRequests.Take(3).Select(r => new Uri(r).Host).Distinct().Count() == 3, "download remeasures every route instead of trusting the previous manifest winner");
+                Check(rerouteRequests.Count == plan.Changed.Length + 3 && rerouteRequests.Skip(3).All(r => r.StartsWith("https://broken.example/")), "corrupt sample and failed direct route are ranked below the valid replacement");
             }
             var timeoutRequests = new List<string>();
             using (var timeoutHttp = new HttpClient(new Handler(async (request, token) =>

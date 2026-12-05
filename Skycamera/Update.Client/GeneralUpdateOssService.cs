@@ -31,20 +31,15 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
         string localFolder = SafePath.Under(root, "releases/" + local.ReleaseId);
         var localManifest = UpdateJson.Read<ReleaseManifest>(SafePath.Under(localFolder, "release.json")); localManifest.Validate();
         if (localManifest.ReleaseId != local.ReleaseId || localManifest.Version != local.Version) throw new InvalidDataException("本地激活版本与文件清单不符。");
-        OssReleaseMetadata? target = null; var failures = new List<string>(); string? successfulPrefix = null;
-        foreach (string url in options.Candidates(options.ManifestUrl))
+        var routes = await UpdateRouteSelector.MeasureAsync(options, options.ManifestUrl,
+            TimeSpan.FromSeconds(options.ManifestTimeoutSeconds), async (url, token) =>
         {
-            cancellation.ThrowIfCancellationRequested();
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            timeout.CancelAfter(TimeSpan.FromSeconds(options.ManifestTimeoutSeconds));
-            try
-            {
-                using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 if (response.Content.Headers.ContentLength > 8 * 1024 * 1024) throw new InvalidDataException("版本清单过大。");
-                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
                 using var bytes = new MemoryStream(); byte[] buffer = new byte[16384]; int read;
-                while ((read = await stream.ReadAsync(buffer, timeout.Token).ConfigureAwait(false)) != 0)
+                while ((read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
                 {
                     if (bytes.Length + read > 8 * 1024 * 1024) throw new InvalidDataException("版本清单过大。");
                     bytes.Write(buffer, 0, read);
@@ -52,7 +47,7 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
                 byte[] json = bytes.ToArray();
                 // GeneralUpdate consumes its native OSS records from exactly the bytes checked below.
                 using var replay = new HttpClient(new ManifestReplay(json));
-                var source = await new OssDownloadSource(replay, options.ManifestUrl).ListAsync(timeout.Token).ConfigureAwait(false);
+                var source = await new OssDownloadSource(replay, options.ManifestUrl).ListAsync(token).ConfigureAwait(false);
                 using var document = JsonDocument.Parse(json);
                 if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() > 100)
                     throw new InvalidDataException("version.json 必须是 GeneralUpdate OSS 版本记录数组。");
@@ -71,18 +66,20 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
                         throw new InvalidDataException("OSS 版本与应用文件索引不一致。");
                     releases.Add((meta, record.GetProperty("PubTime").GetDateTime()));
                 }
-                target = releases.OrderByDescending(r => ProductVersion(r.Meta.Version)).ThenByDescending(r => r.PubTime).FirstOrDefault().Meta;
-                successfulPrefix = url[..^options.ManifestUrl.Length];
-                break;
-            }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OperationCanceledException)
-            { if (cancellation.IsCancellationRequested) throw; failures.Add(new Uri(url).Host + ": " + ex.Message); }
-        }
-        if (target is null)
+                return releases.OrderByDescending(r => ProductVersion(r.Meta.Version)).ThenByDescending(r => r.PubTime).FirstOrDefault();
+        }, cancellation).ConfigureAwait(false);
+        // A fast stale proxy must not hide a newer valid release on another route.
+        var best = routes.Where(r => r.Error is null && r.Value.Meta is not null)
+            .OrderByDescending(r => ProductVersion(r.Value.Meta.Version)).ThenByDescending(r => r.Value.PubTime)
+            .ThenBy(r => r.Seconds).FirstOrDefault();
+        if (best is null)
         {
-            if (failures.Count != 0) throw new IOException("所有更新来源均失败：" + string.Join("；", failures));
+            if (routes.Any(r => r.Error is not null))
+                throw new IOException("所有更新来源均失败，请稍后重试。", new AggregateException(routes.Where(r => r.Error is not null).Select(r => r.Error!)));
             return null;
         }
+        var target = best.Value.Meta;
+        string successfulPrefix = best.Prefix;
         // Build identities isolate installations; only a higher product version offers an update.
         if (ProductVersion(target.Version) <= ProductVersion(local.Version) || target.ReleaseId == local.ReleaseId) return null;
         var changed = new List<RemoteFile>();
@@ -111,20 +108,27 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
         Directory.CreateDirectory(transaction);
         try
         {
-            int completed = 0; string? preferredPrefix = plan.PreferredProxyPrefix;
+            int completed = 0; string? preferredPrefix = null;
+            string[] rankedPrefixes = [];
+            if (plan.Changed.Length != 0)
+            {
+                progress?.Report(new("正在比较下载速度并选择最佳线路…", 0, plan.Changed.Length));
+                rankedPrefixes = await UpdateRouteSelector.RankDownloadsAsync(http, options,
+                    plan.Changed.MaxBy(f => f.Length)!, cancellation).ConfigureAwait(false);
+            }
             foreach (var file in plan.Changed)
             {
                 string destination = SafePath.Under(transaction, "payload/" + file.Path);
                 string partial = SafePath.Under(transaction, "incoming-" + Guid.NewGuid().ToString("N") + ".part");
                 var failures = new List<string>(); bool downloaded = false;
-                foreach (string url in options.Candidates(file.Url, preferredPrefix))
+                foreach (string url in rankedPrefixes.OrderBy(p => p == preferredPrefix ? 0 : 1).Select(p => p + file.Url))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
                     timeout.CancelAfter(TimeSpan.FromSeconds(options.FileTimeoutSeconds));
                     try
                     {
-                        progress?.Report(new("正在下载 " + file.Path + "（" + new Uri(url).Host + "）", completed, plan.Changed.Length));
+                        progress?.Report(new("正在下载 " + file.Path, completed, plan.Changed.Length));
                         var asset = new DownloadAsset(file.Path, url, file.Length, file.Sha256, plan.Target.Version);
                         using var bounded = new HttpClient(new BoundedDownloadHandler(http, file.Length)) { Timeout = Timeout.InfiniteTimeSpan };
                         var result = await new OssDownloadExecutor(bounded).ExecuteAsync(asset, partial, token: timeout.Token).ConfigureAwait(false);
@@ -138,7 +142,7 @@ public sealed class GeneralUpdateOssService(HttpClient http) : IUpdateCheckServi
                     { if (cancellation.IsCancellationRequested) throw; failures.Add(new Uri(url).Host + ": " + ex.Message); }
                     finally { if (File.Exists(partial)) File.Delete(partial); }
                 }
-                if (!downloaded) throw new IOException(file.Path + " 所有下载来源均失败：" + string.Join("；", failures));
+                if (!downloaded) throw new IOException(file.Path + " 下载失败，请稍后重试。", new IOException(string.Join("；", failures)));
                 progress?.Report(new("已校验 " + file.Path, ++completed, plan.Changed.Length));
             }
             cancellation.ThrowIfCancellationRequested();

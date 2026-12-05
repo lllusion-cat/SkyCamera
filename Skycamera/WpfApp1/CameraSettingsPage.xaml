@@ -101,15 +101,10 @@
       <Button x:Name="UpdateInfoButton" Grid.Column="1" Content="更新信息" Click="UpdateInfoClick" Margin="12,0,0,0" AutomationProperties.Name="查看更新信息"/>
      </Grid>
      <Button x:Name="InstallLocalUpdateButton" Content="安装本地更新包" HorizontalAlignment="Left" Click="InstallLocalUpdateClicked" Margin="0,0,0,8"/>
-     <TextBlock Text="在线增量更新 · GeneralUpdate OSS" FontWeight="SemiBold" Margin="0,12,0,8"/>
-     <TextBlock Text="版本清单地址（GitHub Release 附件 version.json）" Style="{StaticResource SecondaryText}"/>
-     <TextBox x:Name="OnlineManifestUrl" Margin="0,6,0,10" AutomationProperties.Name="在线更新版本清单地址"/>
-     <TextBlock Text="备用下载线路（每行一个 HTTPS 前缀；已预设三条，可修改或清空）" Style="{StaticResource SecondaryText}"/>
-     <TextBox x:Name="OnlineProxyPrefixes" AcceptsReturn="True" MinHeight="64" MaxHeight="120" VerticalScrollBarVisibility="Auto" Margin="0,6,0,8" AutomationProperties.Name="更新代理前缀"/>
-     <CheckBox x:Name="OnlineDirectFirst" Content="优先直连 GitHub，失败后使用代理" IsChecked="True" Margin="0,0,0,10"/>
-     <WrapPanel><Button x:Name="SaveOnlineSourceButton" Content="保存更新来源" Click="SaveOnlineSourceClicked"/><Button x:Name="CheckOnlineUpdateButton" Content="检查更新" Click="CheckOnlineUpdateClicked" Margin="8,0,0,0"/><Button x:Name="DownloadOnlineUpdateButton" Content="下载并安装" Click="DownloadOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/><Button x:Name="CancelOnlineUpdateButton" Content="取消下载" Click="CancelOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/></WrapPanel>
+     <TextBlock Text="在线增量更新" FontWeight="SemiBold" Margin="0,12,0,8"/>
+     <WrapPanel><Button x:Name="CheckOnlineUpdateButton" Content="检查更新" Click="CheckOnlineUpdateClicked"/><Button x:Name="DownloadOnlineUpdateButton" Content="下载并安装" Click="DownloadOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/><Button x:Name="CancelOnlineUpdateButton" Content="取消" Click="CancelOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/></WrapPanel>
      <ProgressBar x:Name="OnlineUpdateProgress" Height="5" Margin="0,12,0,8" Minimum="0" Maximum="100" Visibility="Collapsed"/>
-     <TextBlock x:Name="UpdateInstallNotice" Text="已预设公开更新源和备用线路，点击检查更新即可。直连失败后自动切换，下载复用成功线路；也可取消优先直连。仅下载变化文件，校验后由独立更新器安全退出、安装并重启，保留最近三次版本与用户配置。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock x:Name="UpdateInstallNotice" Text="检查与下载时会在后台自动比较线路速度，择优下载，失败时自动切换。仅下载变化文件，校验后由独立更新器安全退出、安装并重启，保留最近三次版本与用户配置。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite"/>
      <StackPanel Orientation="Horizontal" Margin="0,0,0,16"><Image Source="Assets/SkyCamera.png" Width="48" Height="48" Margin="0,0,14,0"/>
       <StackPanel VerticalAlignment="Center"><TextBlock Text="关于 SkyCamera" FontSize="18" FontWeight="SemiBold"/><TextBlock x:Name="VersionText" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"/></StackPanel>
      </StackPanel>

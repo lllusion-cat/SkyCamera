@@ -1,7 +1,7 @@
 <Project>
   <!-- The only editable product version. Daily builds increment Patch. -->
   <PropertyGroup>
-    <SkyCameraProductVersion Condition="'$(SkyCameraProductVersion)' == ''">0.8.9.0</SkyCameraProductVersion>
+    <SkyCameraProductVersion Condition="'$(SkyCameraProductVersion)' == ''">0.8.10.0</SkyCameraProductVersion>
     <!-- Stable bootstrap identity; independent of the active application's version. -->
     <SkyCameraBootstrapVersion>0.8.7.0</SkyCameraBootstrapVersion>
     <SkyCameraEffectiveVersion Condition="'$(SkyCameraBootstrapBuild)' != 'true'">$(SkyCameraProductVersion)</SkyCameraEffectiveVersion>

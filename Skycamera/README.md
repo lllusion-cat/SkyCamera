@@ -6,7 +6,7 @@
 
 发布入口统一为 `Skycamera/publish/SkyCamera.exe`。`publish/releases/` 保存完整应用版本，`publish/updater/` 保存独立更新器，`publish/packages/` 保存完整安装 ZIP 和离线更新包，`publish/github-assets/` 保存在线增量附件；各类历史默认保留最近三次。完整安装包为 `SkyCamera-<版本>-win-x64.zip`，需全部解压后运行根目录 SkyCamera.exe。构建暂存使用本项目 `.build-temp/`。
 
-设置 → 版本更新，已预设公开更新仓库 `lllusion-cat/SkyCamera-Update`，点击检查更新即可。通过 GeneralUpdate OSS 只下载变化文件：优先直连 GitHub，失败后依次使用 gh-proxy.com、ghproxy.net、ghproxy.homeboyc.cn；下载复用成功线路，校验失败或超时自动切换。设置可调整顺序、改为代理优先或清空代理。独立更新器等待账号恢复与主程序退出，再组装并校验完整新版、移除新版不再使用的文件、检查启动并重启。保留最近三次版本，配置与轨迹保持原路径。也可安装可信来源的离线 -update.zip 包。完整安装包含默认 update-source.json；已保存的自定义来源继续保留。首次从旧离线版本使用增量更新，请先解压完整安装包。发布操作、清单格式和代理示例见 docs/GENERALUPDATE-OSS.md。
+设置 → 版本更新，点击检查更新即可，清单地址和备用路线由后台管理。通过 GeneralUpdate OSS 只下载变化文件：并行检查 GitHub 直连与三条代理，下载前用同一变化文件的最多 256 KiB 片段重新测速，选择最快有效路线，失败或哈希不符时自动切换。测速最多 4 秒，后续文件复用成功路线，支持取消。独立更新器等待账号恢复与主程序退出，再组装并校验完整新版、移除新版不再使用的文件、检查启动并重启。保留最近三次版本，配置与轨迹保持原路径。也可安装可信来源的离线 -update.zip 包。完整安装包含默认 update-source.json，已有自定义内部配置继续保留。首次从旧离线版本使用增量更新，请先解压完整安装包。发布操作、清单格式和代理示例见 docs/GENERALUPDATE-OSS.md。
 
 用户配置、轨迹仍在原 LocalAppData/SkySaki 路径；Debug 日志位于安装根目录 SkyCameraLog。发布目录内部不可只复制一个 SkyCamera.exe 或 DLL。构建命令与实际模块边界见 docs/MODULARIZATION-AND-UPDATES.md。
 ## 关键接口适配检测 · 2026-12-05
