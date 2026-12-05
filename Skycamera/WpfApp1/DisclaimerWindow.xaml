@@ -1,0 +1,30 @@
+<ui:FluentWindow x:Class="WpfApp1.DisclaimerWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+ Title="SkyCamera · 免责声明" Icon="Assets/SkyCamera.ico"
+ Width="640" Height="500" MinWidth="540" MinHeight="420"
+ WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+ ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica"
+ Background="{DynamicResource ApplicationBackgroundBrush}"
+ Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+ <Grid Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="48"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <ui:TitleBar Title="SkyCamera · 免责声明" ShowMinimize="False" ShowMaximize="False" ForceShutdown="False"/>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="28,16,28,20">
+   <StackPanel>
+    <TextBlock Text="使用前请仔细阅读" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,18"/>
+    <TextBlock x:Name="DisclaimerText" TextWrapping="Wrap" FontSize="14" LineHeight="25"
+     Foreground="{DynamicResource TextFillColorPrimaryBrush}"><Run>使用本程序前请仔细阅读以下声明。本程序为技术学习与研究用途，功能限于相机机位管理与外部画面监看，不修改游戏逻辑、不篡改游戏数据、不获取游戏内不正当优势，技术实现上与 OBS 等录屏捕获工具性质相似，不构成外挂。</Run><LineBreak/><LineBreak/><Run>若产生账号封禁、限制或其他后果，均由使用者自行承担，本人概不负责。</Run><LineBreak/><LineBreak/><Run>是否使用及使用风险请自行判断，继续使用即视为您已知悉并接受上述内容。</Run></TextBlock>
+   </StackPanel>
+  </ScrollViewer>
+  <Border Grid.Row="2" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="28,16">
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <ui:Button x:Name="DeclineButton" Content="退出程序" IsCancel="True" Margin="0,0,12,0"/>
+    <ui:Button x:Name="AcceptButton" Content="已知悉并接受，继续使用" Appearance="Primary" Click="AcceptClick" Margin="0"/>
+   </StackPanel>
+  </Border>
+ </Grid>
+</ui:FluentWindow>

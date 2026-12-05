@@ -1,0 +1,26 @@
+<ui:FluentWindow x:Class="WpfApp1.UpdateInformationWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+ Title="SkyCamera · 更新信息" Icon="Assets/SkyCamera.ico"
+ Width="700" Height="580" MinWidth="540" MinHeight="420"
+ WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica"
+ Background="{DynamicResource ApplicationBackgroundBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+ <Grid Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+  <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ui:TitleBar Title="SkyCamera · 更新信息" ShowMinimize="False" ShowMaximize="False" ForceShutdown="False"/>
+  <StackPanel Grid.Row="1" Margin="28,16,28,16">
+   <TextBlock x:Name="UpdateVersionText" FontSize="24" FontWeight="SemiBold"/>
+   <TextBlock Text="每个版本首次启动时显示一次，之后可在“设置 → 更新信息”查看。" Style="{StaticResource SecondaryText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+  </StackPanel>
+  <ScrollViewer x:Name="UpdateScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="28,0,28,16">
+   <TextBlock x:Name="UpdateLogText" TextWrapping="Wrap" FontSize="14" LineHeight="26" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+  </ScrollViewer>
+  <Border Grid.Row="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="28,16">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="UpdateSaveNotice" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,0,12,0"/>
+    <ui:Button x:Name="CloseUpdateButton" Grid.Column="1" Content="知道了" IsCancel="True" IsDefault="True" Click="CloseClick" Appearance="Primary" Margin="0"/>
+   </Grid>
+  </Border>
+ </Grid>
+</ui:FluentWindow>

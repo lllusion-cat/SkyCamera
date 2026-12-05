@@ -1,0 +1,55 @@
+<ui:FluentWindow x:Class="WpfApp1.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+ Title="SkyCamera 0.8.7 · 相机增强" Icon="Assets/SkyCamera.ico" Width="1080" Height="860" MinWidth="920" MinHeight="700"
+ Background="{DynamicResource ApplicationBackgroundBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+ WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica">
+ <Grid Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+  <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ui:TitleBar x:Name="AppTitleBar" Title="SkyCamera 0.8.7" ForceShutdown="False"/>
+  <Grid Grid.Row="1" Margin="24,12,24,20">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Text="把风景，装进镜头。" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock Text="原版相机增强 · 进入取景即可操作" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,6,0,0"/>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+    <ComboBox x:Name="ProcessPicker" Width="228" Margin="0,0,8,0" DisplayMemberPath="Label"
+     SelectionChanged="ProcessChanged" AutomationProperties.Name="游戏进程" ToolTip="选择要控制相机的游戏账号"/>
+    <ui:Button x:Name="RefreshButton" Content="刷新" Click="RefreshClick" Margin="0"/>
+   </StackPanel>
+  </Grid>
+  <ui:NavigationView x:Name="Navigation" Grid.Row="2" PaneDisplayMode="Left" OpenPaneLength="172" CompactPaneLength="52"
+   IsPaneOpen="True" IsBackButtonVisible="Collapsed" IsPaneToggleVisible="True" FrameMargin="0"/>
+  <Border Grid.Row="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="24,12">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="FooterText" Text="未连接游戏 · 所有功能默认关闭" Style="{StaticResource SecondaryText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,20,0"/>
+    <TextBlock x:Name="AuthorSignature" Grid.Column="1" Text="Sky.柠檬气泡" FontSize="12" FontWeight="SemiBold"
+     Foreground="{DynamicResource TextFillColorPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+   </Grid>
+  </Border>
+  <Border x:Name="GuideCard" Grid.Row="2" Panel.ZIndex="12" Visibility="Collapsed" Width="340"
+   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="20,12,20,0" Padding="18" CornerRadius="12"
+   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource SystemAccentColorPrimaryBrush}" BorderThickness="2">
+   <StackPanel><TextBlock x:Name="GuideTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock x:Name="GuideDescription" TextWrapping="Wrap" Margin="0,12,0,16"/>
+    <WrapPanel><Button x:Name="GuideNext" Click="GuideNextClicked"/><Button x:Name="GuideSkip" Content="暂不需要" Click="GuideSkipClicked" Margin="8,0,0,0"/></WrapPanel>
+   </StackPanel>
+  </Border>
+  <Border x:Name="DroneToast" Grid.Row="2" Grid.RowSpan="2" Panel.ZIndex="10" Visibility="Collapsed"
+   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,56" Padding="18,12" CornerRadius="10"
+   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+   BorderThickness="1" IsHitTestVisible="False" MaxWidth="520">
+   <TextBlock x:Name="DroneToastText" Text="无人机已启用，记得周年庆去补票呦~" TextWrapping="Wrap"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+  </Border>
+  <Border x:Name="ExperimentalToast" Grid.Row="2" Grid.RowSpan="2" Panel.ZIndex="11" Visibility="Collapsed"
+   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,56" Padding="18,12" CornerRadius="10"
+   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+   BorderThickness="1" IsHitTestVisible="False" MaxWidth="520">
+   <TextBlock Text="该实验性功能功能因不稳定暂时禁用" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+  </Border>
+ </Grid>
+</ui:FluentWindow>

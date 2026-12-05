@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SkyCamera GeneralUpdate OSS version.json, protocol 1",
+  "type": "array", "maxItems": 100,
+  "items": {
+    "type": "object",
+    "required": ["PubTime", "PacketName", "Hash", "Version", "Url", "SkyCamera"],
+    "properties": {
+      "PubTime": {"type": "string", "format": "date-time"},
+      "PacketName": {"type": "string", "minLength": 1},
+      "Hash": {"$ref": "#/$defs/hash"},
+      "Version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"},
+      "Url": {"type": "string", "description": "Canonical HTTPS GitHub Release full offline zip URL; never downloaded in incremental mode."},
+      "SkyCamera": {
+        "type": "object",
+        "required": ["Schema", "ApplicationId", "ReleaseId", "Version", "EntryPoint", "MinimumUpdaterProtocol", "Files"],
+        "properties": {
+          "Schema": {"const": 1}, "ApplicationId": {"const": "SkyCamera"},
+          "ReleaseId": {"type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9_.-]+$"},
+          "Version": {"type": "string"}, "EntryPoint": {"const": "SkyCamera.exe"},
+          "MinimumUpdaterProtocol": {"const": 1},
+          "Files": {"type": "array", "minItems": 1, "maxItems": 6000, "items": {"$ref": "#/$defs/file"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+    "file": {
+      "type": "object", "required": ["Path", "Length", "Sha256", "Url"],
+      "properties": {
+        "Path": {"type": "string", "minLength": 1, "description": "Case-insensitive relative path using /, no traversal, reserved Windows names or reparse points."},
+        "Length": {"type": "integer", "minimum": 0, "maximum": 1073741824},
+        "Sha256": {"$ref": "#/$defs/hash"},
+        "Url": {"type": "string", "description": "Canonical GitHub Release asset URL, not proxy-prefixed."}
+      }
+    }
+  }
+}

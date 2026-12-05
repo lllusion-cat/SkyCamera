@@ -1,0 +1,289 @@
+name: Publish SkyCamera
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# This token reads the private source only. The PAT is scoped to publishing steps.
+permissions:
+  contents: read
+
+# All versions share one publishing queue; do not cancel a half-uploaded release.
+concurrency:
+  group: skycamera-public-release
+  cancel-in-progress: false
+
+env:
+  UPDATE_REPOSITORY: lllusion-cat/SkyCamera-Update
+  RELEASE_TAG: ${{ github.ref_name }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  release:
+    if: github.repository == 'lllusion-cat/SkyCamera'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out private source at the pushed tag
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Validate tag, source layout and destination
+        id: metadata
+        env:
+          GH_TOKEN: ${{ secrets.UPDATE_REPO_PAT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RELEASE_TAG -notmatch '^v(?<version>\d+\.\d+\.\d+(?:\.\d+)?)(?:-r[1-9]\d*)?$') {
+            throw 'Use v1.2.3 (or v1.2.3-r1 for a same-version revision); prereleases are unsupported.'
+          }
+          $version = $Matches.version
+          $required = @(
+            'Skycamera/build.ps1', 'Skycamera/export-oss-release.ps1',
+            'SkyTool/WpfApp1/Core/Camera/CameraMonitorNative.cpp',
+            'SkyTool/CameraModules/Directory.Build.props',
+            'tests/SkyCamera.Tests/SkyCamera.Tests.csproj',
+            'tests/SkyCamera.Updater.Tests/SkyCamera.Updater.Tests.csproj',
+            'tests/SkyCamera.Update.Client.Tests/SkyCamera.Update.Client.Tests.csproj'
+          )
+          foreach ($path in $required) {
+            if (!(Test-Path -LiteralPath $path)) { throw "Required source is missing: $path. Preserve the Skycamera/, SkyTool/ and tests/ layout." }
+          }
+          $project = [xml](Get-Content Skycamera/WpfApp1/WpfApp1.csproj -Raw)
+          $projectVersion = @($project.Project.PropertyGroup.Version | Where-Object { $_ })[0]
+          if ($projectVersion -cne $version) { throw "Tag version $version does not match project version $projectVersion." }
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw 'Configure UPDATE_REPO_PAT in the private source repository Actions secrets.' }
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $repo = Invoke-RestMethod "https://api.github.com/repos/$env:UPDATE_REPOSITORY" -Headers $headers
+          if ($repo.private -or $repo.visibility -ne 'public') { throw 'The update repository must be public.' }
+          $branch = [Uri]::EscapeDataString($repo.default_branch)
+          try { $target = Invoke-RestMethod "https://api.github.com/repos/$env:UPDATE_REPOSITORY/commits/$branch" -Headers $headers }
+          catch { throw 'Initialize the public repository with a README commit before its first release. Verify PAT access if it is already initialized.' }
+          # Public tags point at a PUBLIC commit. Never copy private source into that repository.
+          "target=$($target.sha)" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build native monitor from source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./Skycamera/build-monitor-native.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Native monitor build failed.' }
+
+      - name: Run application and updater regressions
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./Skycamera/test.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'SkyCamera regression checks failed.' }
+
+      - name: Build installation and update assets
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publish = Join-Path $env:RUNNER_TEMP 'skycamera-publish'
+          & ./Skycamera/build.ps1 -OutputRoot $publish -GitHubRepository $env:UPDATE_REPOSITORY -GitHubTag $env:RELEASE_TAG
+          if ($LASTEXITCODE -ne 0) { throw 'SkyCamera release build failed.' }
+
+      - name: Verify contract, checksums and GitHub limits
+        env:
+          APP_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publish = Join-Path $env:RUNNER_TEMP 'skycamera-publish'
+          $active = Get-Content (Join-Path $publish 'active.json') -Raw | ConvertFrom-Json
+          $assets = Join-Path $publish "github-assets/$($active.ReleaseId)"
+          $manifest = Join-Path $assets 'version.json'
+          $json = Get-Content -LiteralPath $manifest -Raw
+          $records = @($json | ConvertFrom-Json)
+          if (!$json.TrimStart().StartsWith('[') -or $records.Count -ne 1) { throw 'version.json must contain one OSS record in an array.' }
+          if ((Get-Item $manifest).Length -gt 8MB) { throw 'version.json exceeds the client 8 MiB limit.' }
+          $record = $records[0]
+          $meta = $record.SkyCamera
+          if ($record.Version -cne $env:APP_VERSION -or $meta.Version -cne $record.Version -or
+              $meta.ReleaseId -cne $active.ReleaseId -or $meta.Schema -ne 1 -or
+              $meta.ApplicationId -cne 'SkyCamera' -or $meta.EntryPoint -cne 'SkyCamera.exe' -or
+              $meta.MinimumUpdaterProtocol -ne 1) { throw 'Unexpected update protocol or version.' }
+          $base = "https://github.com/$env:UPDATE_REPOSITORY/releases/download/$env:RELEASE_TAG/"
+          $offlineName = "SkyCamera-$($active.ReleaseId)-update.zip"
+          $offline = Join-Path $assets $offlineName
+          if ($record.Url -cne ($base + $offlineName) -or $record.PacketName -cne [IO.Path]::GetFileNameWithoutExtension($offlineName) -or
+              (Get-FileHash $offline -Algorithm SHA256).Hash -ine $record.Hash) { throw 'Offline ZIP metadata failed verification.' }
+          $files = @($meta.Files)
+          if ($files.Count -lt 1 -or $files.Count -gt 6000 -or 'SkyCamera.exe' -cnotin $files.Path) { throw 'Incomplete target file index.' }
+          $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          foreach ($file in $files) {
+            if (!$seen.Add($file.Path)) { throw "Duplicate target path: $($file.Path)" }
+            if ($file.Length -lt 0 -or $file.Length -gt 1GB -or $file.Sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Client file size/hash limit violated.' }
+            $name = 'file-' + $file.Sha256.ToLowerInvariant() + '.bin'
+            $asset = Join-Path $assets $name
+            if ($file.Url -cne ($base + $name) -or (Get-Item $asset).Length -ne $file.Length -or
+                (Get-FileHash $asset -Algorithm SHA256).Hash -ine $file.Sha256) { throw "File verification failed: $($file.Path)" }
+          }
+          # Publish a complete target set each time. Clients still download only changes.
+          $installName = "SkyCamera-$env:APP_VERSION-win-x64.zip"
+          foreach ($name in @($installName, "$installName.sha256", "$offlineName.sha256")) {
+            Copy-Item -LiteralPath (Join-Path $publish "packages/$name") -Destination $assets
+          }
+          foreach ($name in @($installName, $offlineName)) {
+            $expected = ((Get-Content (Join-Path $assets "$name.sha256") -Raw).Trim() -split '\s+')[0]
+            if ((Get-FileHash (Join-Path $assets $name) -Algorithm SHA256).Hash -ine $expected) { throw "ZIP checksum failed: $name" }
+          }
+          $inventory = @(Get-ChildItem -LiteralPath $assets -File | Sort-Object Name | ForEach-Object {
+            if ($_.Length -ge 2GB) { throw "Release assets must be under 2 GiB: $($_.Name)" }
+            [ordered]@{ Name = $_.Name; Length = $_.Length; Sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          if ($inventory.Count -gt 1000) { throw 'A GitHub Release supports at most 1000 assets; do not truncate the file index.' }
+          $inventory | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:RUNNER_TEMP 'skycamera-inventory.json') -Encoding utf8
+          "SKYCAMERA_ASSETS=$assets" >> $env:GITHUB_ENV
+          "Verified $($files.Count) target files and $($inventory.Count) release assets."
+
+      - name: Upload draft, verify downloads, then promote Latest
+        env:
+          GH_TOKEN: ${{ secrets.UPDATE_REPO_PAT }}
+          PUBLIC_TARGET_SHA: ${{ steps.metadata.outputs.target }}
+          APP_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $api = "https://api.github.com/repos/$env:UPDATE_REPOSITORY"
+          function Read-Api([string]$Url, [switch]$AllowMissing) {
+            try { Invoke-RestMethod $Url -Headers $headers -TimeoutSec 60 -MaximumRetryCount 3 -RetryIntervalSec 2 }
+            catch { if ($AllowMissing -and [int]$_.Exception.Response.StatusCode -eq 404) { return $null }; throw }
+          }
+          function Run-Gh([string[]]$Arguments) {
+            & gh @Arguments
+            if ($LASTEXITCODE -ne 0) { throw "GitHub CLI failed: $($Arguments[0..1] -join ' ')" }
+          }
+          function Find-Release {
+            # The /releases/tags/{tag} endpoint documents published releases only.
+            # Listing releases with the PAT also finds an unfinished draft on retry.
+            for ($page = 1; ; $page++) {
+              $batch = @(Read-Api "$api/releases?per_page=100&page=$page")
+              $found = @($batch | Where-Object tag_name -CEQ $env:RELEASE_TAG)
+              if ($found.Count -gt 1) { throw 'Multiple releases use this tag; resolve them before retrying.' }
+              if ($found.Count -eq 1) { return $found[0] }
+              if ($batch.Count -lt 100) { return $null }
+            }
+          }
+          function Assert-ForwardRelease {
+            $latest = Read-Api "$api/releases/latest" -AllowMissing
+            if (!$latest -or $latest.tag_name -ceq $env:RELEASE_TAG) { return }
+            if ($latest.tag_name -notmatch '^v(?<v>\d+\.\d+\.\d+(?:\.\d+)?)(?:-r(?<r>[1-9]\d*))?$') {
+              throw 'Latest has an unrecognized tag; normalize the public release tags before automated promotion.'
+            }
+            $old = [version]$Matches.v
+            $oldRevision = if ($Matches.r) { [long]$Matches.r } else { 0L }
+            $null = $env:RELEASE_TAG -match '^v(?<v>\d+\.\d+\.\d+(?:\.\d+)?)(?:-r(?<r>[1-9]\d*))?$'
+            $new = [version]$Matches.v
+            $newRevision = if ($Matches.r) { [long]$Matches.r } else { 0L }
+            $old = [version]::new($old.Major, $old.Minor, $old.Build, [Math]::Max(0, $old.Revision))
+            $new = [version]::new($new.Major, $new.Minor, $new.Build, [Math]::Max(0, $new.Revision))
+            if ($new -lt $old -or ($new -eq $old -and $newRevision -le $oldRevision)) {
+              throw "Refusing to move Latest backward from $($latest.tag_name) to $env:RELEASE_TAG."
+            }
+          }
+          Assert-ForwardRelease
+          $release = Find-Release
+          $marker = "<!-- skycamera-source:$env:GITHUB_SHA -->"
+          $inventory = @(Get-Content (Join-Path $env:RUNNER_TEMP 'skycamera-inventory.json') -Raw | ConvertFrom-Json)
+          if ($release) {
+            if (!$release.draft) { throw 'This public tag is already published. Use a new tag; published releases are immutable in this workflow.' }
+            if (!([string]$release.body).Contains($marker)) { throw 'Existing draft belongs to another source commit; refusing to overwrite it.' }
+          } else {
+            $notes = Join-Path $env:RUNNER_TEMP 'skycamera-release-notes.md'
+            "SkyCamera $env:APP_VERSION for Windows x64.`n`nDownload the win-x64 ZIP for a complete installation. Online updates use version.json and content-addressed file attachments.`n`n$marker" | Set-Content $notes -Encoding utf8
+            Run-Gh @('release', 'create', $env:RELEASE_TAG, '--repo', $env:UPDATE_REPOSITORY,
+              '--target', $env:PUBLIC_TARGET_SHA, '--title', "SkyCamera $env:RELEASE_TAG",
+              '--draft', '--notes-file', $notes)
+            $release = Find-Release
+            if (!$release) { throw 'Created draft could not be found.' }
+          }
+          # A retried build has a fresh ReleaseId: remove obsolete DRAFT assets only.
+          $remote = @(Read-Api "$api/releases/$($release.id)/assets?per_page=100&page=1")
+          for ($page = 2; $remote.Count -eq (($page - 1) * 100); $page++) {
+            $remote += @(Read-Api "$api/releases/$($release.id)/assets?per_page=100&page=$page")
+          }
+          foreach ($asset in $remote) {
+            if ($asset.name -cnotin $inventory.Name) { Run-Gh @('api', '--method', 'DELETE', "repos/$env:UPDATE_REPOSITORY/releases/assets/$($asset.id)") }
+          }
+          # Upload version.json last. It remains invisible to anonymous clients in a draft.
+          $ordered = @($inventory | Where-Object Name -ne 'version.json') + @($inventory | Where-Object Name -eq 'version.json')
+          foreach ($asset in $ordered) {
+            $path = Join-Path $env:SKYCAMERA_ASSETS $asset.Name
+            $uploaded = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              & gh release upload $env:RELEASE_TAG $path --repo $env:UPDATE_REPOSITORY --clobber
+              if ($LASTEXITCODE -eq 0) { $uploaded = $true; break }
+              Start-Sleep -Seconds (2 * $attempt)
+            }
+            if (!$uploaded) { throw "Asset upload failed; draft retained: $($asset.Name)" }
+          }
+          $remote = @()
+          for ($page = 1; ; $page++) {
+            $batch = @(Read-Api "$api/releases/$($release.id)/assets?per_page=100&page=$page")
+            $remote += $batch
+            if ($batch.Count -lt 100) { break }
+          }
+          if ($remote.Count -ne $inventory.Count) { throw 'Uploaded asset count mismatch; draft retained.' }
+          $verify = Join-Path $env:RUNNER_TEMP 'skycamera-download-verification'
+          New-Item -ItemType Directory -Path $verify -Force | Out-Null
+          foreach ($expected in $inventory) {
+            $actual = @($remote | Where-Object name -CEQ $expected.Name)
+            if ($actual.Count -ne 1 -or $actual[0].state -ne 'uploaded' -or $actual[0].size -ne $expected.Length) { throw "Uploaded size/state mismatch: $($expected.Name)" }
+            if ($actual[0].digest) {
+              if ($actual[0].digest -ine "sha256:$($expected.Sha256)") { throw "Uploaded SHA-256 mismatch: $($expected.Name)" }
+            } else {
+              # Fallback for assets whose API response does not expose a digest.
+              Run-Gh @('release', 'download', $env:RELEASE_TAG, '--repo', $env:UPDATE_REPOSITORY,
+                '--pattern', $expected.Name, '--dir', $verify, '--clobber')
+              if ((Get-FileHash (Join-Path $verify $expected.Name) -Algorithm SHA256).Hash -ine $expected.Sha256) { throw 'Downloaded asset checksum mismatch.' }
+            }
+          }
+          Assert-ForwardRelease
+          Run-Gh @('release', 'edit', $env:RELEASE_TAG, '--repo', $env:UPDATE_REPOSITORY, '--draft=false', '--latest=false')
+          # This client has NO Authorization header; probe the exact public URLs.
+          $client = [Net.Http.HttpClient]::new()
+          $client.Timeout = [TimeSpan]::FromSeconds(60)
+          $client.DefaultRequestHeaders.UserAgent.ParseAdd('SkyCamera-Release-Verification/1.0')
+          $base = "https://github.com/$env:UPDATE_REPOSITORY/releases/download/$env:RELEASE_TAG/"
+          try {
+            $manifestOk = $false
+            for ($attempt = 1; $attempt -le 6; $attempt++) {
+              try {
+                $bytes = $client.GetByteArrayAsync($base + 'version.json').GetAwaiter().GetResult()
+                $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+                $expected = $inventory | Where-Object Name -eq 'version.json'
+                if ($hash -ine $expected.Sha256) { throw 'Public manifest checksum mismatch.' }
+                $manifestOk = $true
+                break
+              } catch { if ($attempt -eq 6) { throw }; Start-Sleep -Seconds 5 }
+            }
+            if (!$manifestOk) { throw 'Public manifest is unavailable.' }
+            # Probe all attachments, eight requests at a time, without downloading ZIPs twice.
+            for ($offset = 0; $offset -lt $inventory.Count; $offset += 8) {
+              $probes = @($inventory | Select-Object -Skip $offset -First 8 | ForEach-Object {
+                $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Head, $base + $_.Name)
+                @{ Name = $_.Name; Request = $request; Task = $client.SendAsync($request, [Net.Http.HttpCompletionOption]::ResponseHeadersRead) }
+              })
+              foreach ($probe in $probes) {
+                $response = $null
+                try {
+                  $response = $probe.Task.GetAwaiter().GetResult()
+                  if (!$response.IsSuccessStatusCode) { throw "Public asset unavailable: $($probe.Name), HTTP $([int]$response.StatusCode). Release has not been promoted." }
+                } finally { if ($response) { $response.Dispose() }; $probe.Request.Dispose() }
+              }
+            }
+          } finally { $client.Dispose() }
+          Assert-ForwardRelease
+          Run-Gh @('release', 'edit', $env:RELEASE_TAG, '--repo', $env:UPDATE_REPOSITORY, '--latest')
+          "Published https://github.com/$env:UPDATE_REPOSITORY/releases/tag/$env:RELEASE_TAG" >> $env:GITHUB_STEP_SUMMARY
+          "Update feed: https://github.com/$env:UPDATE_REPOSITORY/releases/latest/download/version.json" >> $env:GITHUB_STEP_SUMMARY

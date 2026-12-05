@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/Application/">
+    <Project Path="WpfApp1/WpfApp1.csproj" />
+    <Project Path="UI/SkyCamera.UI.csproj" />
+  </Folder>
+  <Folder Name="/Modules/">
+    <Project Path="../SkyTool/CameraModules/Sky.Camera.Contracts/Sky.Camera.Contracts.csproj" />
+    <Project Path="../SkyTool/CameraModules/Sky.Camera.Core/Sky.Camera.Core.csproj" />
+    <Project Path="../SkyTool/CameraModules/Sky.Camera.Application/Sky.Camera.Application.csproj" />
+    <Project Path="../SkyTool/CameraModules/Sky.Camera.Services/Sky.Camera.Services.csproj" />
+  </Folder>
+  <Folder Name="/Updating/">
+    <Project Path="Update.Contracts/SkyCamera.Update.Contracts.csproj" />
+    <Project Path="Update.Client/SkyCamera.Update.Client.csproj" />
+    <Project Path="Updater/SkyCamera.Updater.csproj" />
+    <Project Path="Launcher/SkyCamera.Launcher.csproj" />
+    <Project Path="HealthCheck/SkyCamera.HealthCheck.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="../tests/SkyCamera.Tests/SkyCamera.Tests.csproj" />
+    <Project Path="../tests/SkyCamera.Updater.Tests/SkyCamera.Updater.Tests.csproj" />
+    <Project Path="../tests/SkyCamera.Update.Client.Tests/SkyCamera.Update.Client.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,40 @@
+<Window x:Class="WpfApp1.StartupAnimationWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:WpfApp1"
+ Title="SkyCamera · 启动" Icon="Assets/SkyCamera.ico"
+ Width="760" Height="440" WindowStartupLocation="CenterScreen"
+ WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+ Background="#0B111B" Foreground="#EDF6F5"
+ PreviewKeyDown="OnPreviewKeyDown">
+ <Border BorderBrush="#293B48" BorderThickness="1" ClipToBounds="True">
+  <Border.Background>
+   <RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.7" RadiusY="0.95">
+    <GradientStop Color="#172B35" Offset="0"/>
+    <GradientStop Color="#0B111B" Offset="1"/>
+   </RadialGradientBrush>
+  </Border.Background>
+  <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Viewbox Stretch="Uniform">
+   <Grid Width="760" Height="440">
+    <local:StartupAnimationVisual x:Name="Scene" Width="760" Height="440"
+     AutomationProperties.Name="SkyCamera 启动校验：进度辐条表示关键接口检测进度。"/>
+    <StackPanel VerticalAlignment="Bottom" Margin="34,0,34,15">
+     <TextBlock x:Name="CheckStatusText" Text="正在查找游戏进程…" Foreground="#EDF6F5" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"/>
+     <TextBlock x:Name="CheckProgressText" Foreground="#B4C6D0" FontSize="11" TextAlignment="Center" Margin="0,5,0,0"/>
+    </StackPanel>
+   </Grid>
+  </Viewbox>
+  <Border x:Name="FailurePanel" Grid.Row="1" Visibility="Collapsed" Margin="24,0,24,20" Padding="16" Background="#14232F" BorderBrush="#45606E" BorderThickness="1" CornerRadius="8">
+   <StackPanel>
+    <TextBlock Text="当前游戏版本暂不适配" Foreground="#FFB7B7" FontWeight="SemiBold"/>
+    <ScrollViewer MaxHeight="125" VerticalScrollBarVisibility="Auto" Margin="0,10,0,12"><TextBlock x:Name="FailureText" Foreground="#EDF6F5" TextWrapping="Wrap"/></ScrollViewer>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button x:Name="RetryButton" Content="重新检测" Click="RetryClicked" Padding="14,7" Background="#24483E" Foreground="#EDF6F5" BorderBrush="#76B99A"/>
+     <Button x:Name="ContinueButton" Content="进入程序" Click="ContinueClicked" Margin="12,0,0,0" Padding="14,7" Background="#243541" Foreground="#EDF6F5" BorderBrush="#76919F" ToolTip="继续选择游戏进程；启用注入前仍会重新校验。"/>
+    </StackPanel>
+   </StackPanel>
+  </Border>
+  <Button Content="×" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0" Width="28" Height="28" Click="CloseClicked" Background="Transparent" Foreground="#C8D9DF" BorderThickness="0" ToolTip="关闭程序"/>
+  </Grid>
+ </Border>
+</Window>

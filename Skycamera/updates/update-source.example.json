@@ -1,0 +1,11 @@
+{
+  "ManifestUrl": "https://github.com/lllusion-cat/SkyCamera-Update/releases/latest/download/version.json",
+  "ProxyPrefixes": [
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+    "https://ghproxy.homeboyc.cn/"
+  ],
+  "DirectFirst": true,
+  "ManifestTimeoutSeconds": 15,
+  "FileTimeoutSeconds": 300
+}

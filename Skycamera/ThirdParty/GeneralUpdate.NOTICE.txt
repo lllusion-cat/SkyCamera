@@ -1,0 +1,8 @@
+GeneralUpdate.Core and GeneralUpdate.Differential 10.5.0
+Copyright (c) 2020-2026 JusterZhu. All rights reserved.
+https://github.com/GeneralLibrary/GeneralUpdate
+Licensed under the Apache License, Version 2.0.
+License text: GeneralUpdate.LICENSE.txt
+
+SkyCamera uses the unmodified NuGet assemblies for OSS source discovery and downloads.
+File inventory, incremental planning, proxy fallback and external installation are SkyCamera code.
