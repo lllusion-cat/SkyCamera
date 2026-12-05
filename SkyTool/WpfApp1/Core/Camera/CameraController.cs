@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -25,7 +25,7 @@ internal interface ICameraController : IDisposable
         CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null);
 }
 
-internal sealed partial class CameraController(GameProcessIdentity target) : ICameraController, ICameraRigController, ICameraRotationController, ICameraDronePoseController, ICameraCompatibilitySource
+internal sealed partial class CameraController(GameProcessIdentity target) : ICameraController, ICameraRigController, ICameraRotationController, ICameraDronePoseController, ICameraSkatingController, ICameraCompatibilitySource
 {
     public CompatibilityReport Compatibility { get; private set; }
     private CameraRotation _rotationSettings = CameraRotation.Default;
@@ -45,6 +45,13 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
     private CameraDronePoseController _dronePose;
     private bool _dronePoseRequested;
     public void SetDronePoseRepair(bool enabled) => _dronePoseRequested = enabled;
+    private CameraSkatingController _skating;
+    private bool _skatingRequested, _skatingHeadingRequested;
+    public bool SkatingHeadingActive => _skating?.HeadingActive == true;
+    public void SetSkatingHeadingLock(bool enabled) => _skatingHeadingRequested = enabled;
+    public bool SkatingActive => _skating?.Active == true;
+    public string SkatingNotice { get; private set; } = "动作优化已关闭。";
+    public void SetSkatingOptimization(bool enabled) => _skatingRequested = enabled;
     private CameraAspectController _aspect;
     private CameraSceneController _scene;
     private CameraRecordingController _recording;
@@ -150,6 +157,11 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             if(!inDrone)_shots?.Disarm();
             if(!inDrone || detachDrone || _ownerContext!=0 && (_ownerContext!=actor.Context || _ownerPlayer!=actor.Player))_routes?.Disarm();
             if (LocalActorResolver.Resolve(_memory, _layout) != actor) throw new InvalidDataException("角色正在切换");
+            try {
+                if (_skatingRequested) _skating ??= new CameraSkatingController(_memory);
+                _skating?.Update(_skatingRequested, actor.Context, actor.Player, _skatingHeadingRequested);
+                SkatingNotice = _skating?.Notice ?? "动作优化已关闭。";
+            } catch (Exception ex) { _skating?.Disarm(); SkatingNotice = "滑冰背手暂缓：" + ex.Message; }
             string rotationError = null;
             try
             {
@@ -414,6 +426,7 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             _recording?.Disarm();
             _droneDetach?.Disarm();
             _dronePose?.Disarm();
+            _skating?.Disarm();
             return new(true, false, "已注入 · 更新暂缓：" + ex.Message);
         }
     }
@@ -508,6 +521,8 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             _recording?.Disarm();
             _droneDetach?.Disarm();
             _dronePose?.Disarm();
+            _skating?.Disarm();
+            _skating?.Restore();
             _dronePose?.Restore();
             _droneDetach?.Restore();
             _recording?.Restore();
@@ -561,7 +576,7 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             ShotRequest = Convert.ToHexString(_memory.Read(_cave + 4096 + CameraShotProtocol.RequestOffset,16)),
             ShotRig = Convert.ToHexString(_memory.Read(_cave + 4096 + CameraShotProtocol.RigOffset,88)),
             Route = _routes?.Read(),
-            DronePose = _dronePose?.ReadDiagnostics(), Camera = nativeCamera, Scene = _scene?.ReadDiagnostics(), Rotation = _rotation?.ReadDiagnostics(),
+            DronePose = _dronePose?.ReadDiagnostics(), Skating = _skating?.ReadDiagnostics(), Camera = nativeCamera, Scene = _scene?.ReadDiagnostics(), Rotation = _rotation?.ReadDiagnostics(),
             PlayerTracking = new { Owner=_playerRequest.Owner, _playerRequest.Height, _playerRequest.Soft, PlayerTrackingNotice,
                 State=_playerData==0?null:Convert.ToHexString(_memory.Read(_playerData+128,56)) } };
     }

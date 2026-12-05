@@ -23,6 +23,12 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==3&&args[0]=="--skating-live") return CameraSkatingLiveCheck.Run(int.Parse(args[1]),args[2]);
+        if(args.Length==3&&args[0]=="--skating-root-live") return CameraSkatingLiveCheck.Run(int.Parse(args[1]),args[2],observePlacement:true);
+        if(args.Length==1&&args[0]=="--skating-check") { CameraSkatingChecks.Run(Check); Console.WriteLine($"{_checks} skating checks passed"); return 0; }
+        if(args.Length==1&&args[0]=="--skating-diagnostics-check") { CameraSkatingDiagnosticChecks.Run(Check); Console.WriteLine($"{_checks} skating diagnostic checks passed"); return 0; }
+        if(args.Length==3&&args[0]=="--action-cancellation-observe") return CameraActionCancellationLiveCheck.Run(int.Parse(args[1]),args[2]);
+        if(args.Length==1&&args[0]=="--action-cancellation-check") { CameraActionCancellationChecks.Run(Check); Console.WriteLine($"{_checks} action cancellation checks passed"); return 0; }
         if(args.Length==2&&args[0]=="--compatibility-image-check") return CameraCompatibilityChecks.VerifyInstalledImage(args[1]);
         if(args.Length==1&&args[0]=="--subject-outline-check"){CameraSubjectOutlineChecks.Run(Check,Output,render:true);Console.WriteLine($"{_checks} subject outline checks passed");return 0;}
         if (args.Length == 1 && args[0] == "--drone-pose-check") { CameraDronePoseChecks.Run(Check); Console.WriteLine($"{_checks} drone pose checks passed"); return 0; }
@@ -67,6 +73,9 @@ internal static partial class Program
             CameraCompatibilityChecks.Run(Check);
             if (args.Contains("--compatibility-check")) { Console.WriteLine($"{_checks} compatibility checks passed"); return 0; }
             CameraVersionChecks.Run(Check);
+            CameraActionCancellationChecks.Run(Check);
+            CameraSkatingChecks.Run(Check);
+            CameraSkatingDiagnosticChecks.Run(Check);
             CameraSubjectNativeChecks.Run(Check);
             CameraSubjectOutlineChecks.Run(Check,Output);
             CameraFocusTargetReadbackChecks.Run(Check);
@@ -96,7 +105,7 @@ internal static partial class Program
             app.Startup += async (_, _) =>
             {
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-                try { if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
+                try { if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
                 finally { app.Shutdown(); }
             };
             app.Run(); if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
@@ -216,9 +225,9 @@ internal static partial class Program
         await Wait(() => refresh.IsEnabled);
         Check(picker.Items.Count == 2 && ReferenceEquals(((CameraProcessEntry)picker.SelectedItem).Identity, fakeIdentity), "refresh button retains selection without adding duplicate rows after title changes");
         picker.SelectedIndex = 0;
-        Check(window is Wpf.Ui.Controls.FluentWindow && navigation.MenuItems.Count == 5
+        Check(window is Wpf.Ui.Controls.FluentWindow && navigation.MenuItems.Count == 6
             && ((Wpf.Ui.Controls.NavigationViewItem)navigation.MenuItems[1]).Content.ToString()=="画面表现",
-            "camera and display have separate navigation tabs without calibration");
+            "camera, display and action optimization have separate navigation tabs without calibration");
         var camera = All<CameraPage>(window).Single();
         var toggle = (FeatureStateButton)camera.FindName("InjectionSwitch");
         var droneDetach = (FeatureStateButton)camera.FindName("DroneDetachSwitch");
@@ -261,8 +270,8 @@ internal static partial class Program
             && breathStrength.Value == 25 && breathRate.Value == 14,"cinematic and breathing controls start off and wait for completed injection");
         Check(smoothZoom.IsChecked == false && !smoothZoom.IsEnabled && !smoothStrength.IsEnabled && smoothStrength.Value == 50,
             "smooth zoom starts off and requires the shared injection");
-        Check(((Wpf.Ui.Controls.NavigationViewItem)navigation.MenuItems[3]).Content.ToString()=="运镜系统"
-            && ((Wpf.Ui.Controls.NavigationViewItem)navigation.MenuItems[4]).Content.ToString()=="机位监视窗口"
+        Check(navigation.MenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>().Single(i => i.TargetPageType == typeof(CameraMotionPage)).Content.ToString()=="运镜系统"
+            && navigation.MenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>().Single(i => i.TargetPageType == typeof(CameraMonitorPage)).Content.ToString()=="机位监视窗口"
             && camera.FindName("RecordingSwitch")==null && camera.FindName("RecordingFpsPicker")==null
             && motion.FindName("RecordingSwitch")==null && motion.FindName("RecordingFpsPicker")==null,
             "native recording controls leave camera and motion tabs");
@@ -1105,7 +1114,7 @@ internal static partial class Program
         internal bool Disposed;
         public void Dispose() { Check(Environment.CurrentManagedThreadId == _thread, "camera lease releases on original UI thread"); Disposed = true; }
     }
-    private sealed class FakeCamera : ICameraCompatibilitySource, ICameraDronePoseController, ICameraController, ICameraRigController, ICameraRotationController, ICameraRouteController, ICameraRouteMarkerController, ICameraPlayerTrackingController, ICameraSpatialPreviewController, ICameraFocusTargetController, ICameraRouteVisualController, ICameraSubjectController, ICameraOrbitController
+    private sealed class FakeCamera : ICameraSkatingController, ICameraCompatibilitySource, ICameraDronePoseController, ICameraController, ICameraRigController, ICameraRotationController, ICameraRouteController, ICameraRouteMarkerController, ICameraPlayerTrackingController, ICameraSpatialPreviewController, ICameraFocusTargetController, ICameraRouteVisualController, ICameraSubjectController, ICameraOrbitController
     {
         internal CameraOrbitProgress OrbitProgress=new();
         internal int OrbitStarts,OrbitStops,OrbitThread;
@@ -1168,6 +1177,12 @@ internal static partial class Program
         public CompatibilityReport Compatibility { get; set; }
         internal volatile bool SuppressFeatureConfirmation, FailInjection;
         internal bool DronePoseRepair;
+        internal volatile bool SkatingRequested, SkatingConfirmed, SkatingHeadingRequested;
+        public void SetSkatingHeadingLock(bool enabled) => SkatingHeadingRequested = enabled;
+        public bool SkatingHeadingActive => SkatingActive && SkatingHeadingRequested;
+        public void SetSkatingOptimization(bool enabled) => SkatingRequested = enabled;
+        public bool SkatingActive => SkatingRequested && SkatingConfirmed;
+        public string SkatingNotice => SkatingActive ? "fixture skating active" : "fixture waiting for emote";
         public void SetDronePoseRepair(bool enabled) => DronePoseRepair = enabled;
         internal volatile CameraDroneOwnership Ownership=CameraDroneOwnership.Owned;
         internal volatile int RecordingFps, GameFps;
@@ -1210,7 +1225,7 @@ internal static partial class Program
             RecordingFps = recordingFps; GameFpsEnabled = enableGameFps; GameFps = gameFps; Filter=filter; FilterStrength=filterStrength; return new(true, InCamera, InCamera ? "ready" : "waiting", InDrone:InDrone,
                 Features: SuppressFeatureConfirmation ? default : new(enableWideAngle && InCamera, enableDrone, detachDrone && InDrone, Rotation.Enabled, Rotation.Enabled && Rotation.Smooth, DronePoseRepair && InDrone), DroneOwnership:Ownership,
                 Focus:Motion.FixedPoint&&ObservedFocus!=null?CameraFocusStatus.Active:CameraFocusStatus.Off); }
-        public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
+        public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; SkatingHeadingRequested = SkatingRequested = DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
     }
     private static async Task Wait(Func<bool> ready)
     {

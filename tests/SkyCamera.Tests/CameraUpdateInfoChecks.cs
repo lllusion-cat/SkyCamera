@@ -15,7 +15,7 @@ internal static class CameraUpdateInfoChecks
         check(!store.HasSeen(futureVersion),"a future release retains its own first-launch update notice");
         store.MarkSeen(futureVersion);
         check(store.HasSeen(futureVersion) && store.HasSeen(AppInformation.Version),"viewing another release preserves earlier read markers");
-        check(CameraUpdateInfo.Changelog.Contains("v"+AppInformation.Version) && CameraUpdateInfo.Changelog.Contains("三维人物脚底锚点")
+        check(CameraUpdateInfo.Changelog.Contains("v"+AppInformation.Version) && CameraUpdateInfo.Changelog.Contains("滑冰背手修补")
             && CameraUpdateInfo.Changelog.Contains("GeneralUpdate OSS") && CameraUpdateInfo.Changelog.Contains("社区运镜脚本分享")
             && CameraUpdateInfo.Changelog.Split('\n').Count(line=>line.StartsWith("## "))==3,
             "bundled update text identifies the actual release and retains only its three latest update entries");

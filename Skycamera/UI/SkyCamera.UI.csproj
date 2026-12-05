@@ -4,6 +4,7 @@
 <Compile Include="../WpfApp1/*.cs" Exclude="../WpfApp1/App.xaml.cs;../WpfApp1/AssemblyInfo.cs" Link="%(Filename)%(Extension)"/>
 <Page Include="../WpfApp1/*.xaml" Exclude="../WpfApp1/App.xaml" Link="%(Filename)%(Extension)"/>
 <Resource Include="../WpfApp1/Assets/SkyCamera.png" Link="Assets/SkyCamera.png"/><Resource Include="../WpfApp1/Assets/SkyCamera.ico" Link="Assets/SkyCamera.ico"/>
+<Resource Include="../WpfApp1/Assets/SkatingBackhand.png" Link="Assets/SkatingBackhand.png"/>
 <EmbeddedResource Include="../CHANGELOG.md" LogicalName="SkyCamera.CHANGELOG.md"/>
 <Compile Include="../../SkyTool/WpfApp1/ThemeSettings.cs" Link="ThemeSettings.cs"/>
 <InternalsVisibleTo Include="SkyCamera"/><InternalsVisibleTo Include="SkyCamera.Tests"/>

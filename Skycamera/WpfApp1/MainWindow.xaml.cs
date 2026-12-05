@@ -12,6 +12,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly CameraPage _camera = new();
     private readonly DisplayPage _display;
+    private readonly CameraActionPage _actions;
     private readonly CameraFilterPage _filters;
     private readonly CameraMotionPage _motion;
     private readonly CameraMonitorPage _monitor;
@@ -40,12 +41,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _settings.ShowGuide = () => ShowStartupGuide(false);
         ThemeSettings.Attach(this, _settings.ThemeSelector);
         _display = new DisplayPage(_camera);
+        _actions = new CameraActionPage(_camera);
         _filters = new CameraFilterPage(_camera);
         _motion = new CameraMotionPage(_camera);
         _monitor = new CameraMonitorPage(_camera);
         InitializeHotkeys(hotkeyStore,preview);
         _pages = new() { [typeof(CameraPage)] = _camera, [typeof(DisplayPage)] = _display, [typeof(CameraFilterPage)] = _filters, [typeof(CameraMotionPage)] = _motion, [typeof(CameraMonitorPage)] = _monitor };
         _pages[typeof(CameraSettingsPage)] = _settings;
+        _pages[typeof(CameraActionPage)] = _actions;
         Navigation.SetServiceProvider(new Provider(_pages));
         Navigation.Navigating+=(_,e)=>{
             if(!AllowExperimentalMonitor&&(e.Page is CameraMonitorPage||e.Page is Type type&&type==typeof(CameraMonitorPage))){
@@ -56,6 +59,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Add("画面表现", typeof(DisplayPage), Wpf.Ui.Controls.SymbolRegular.Desktop24);
         Add("相机滤镜", typeof(CameraFilterPage), Wpf.Ui.Controls.SymbolRegular.Color24);
         Add("运镜系统", typeof(CameraMotionPage), Wpf.Ui.Controls.SymbolRegular.Video24);
+        Add("动作优化", typeof(CameraActionPage), Wpf.Ui.Controls.SymbolRegular.Person24);
         Add("机位监视窗口", typeof(CameraMonitorPage), Wpf.Ui.Controls.SymbolRegular.Desktop24);
         var monitorItem=(Wpf.Ui.Controls.NavigationViewItem)Navigation.MenuItems[Navigation.MenuItems.Count-1]!;
         monitorItem.PreviewMouseDown+=(_,e)=>{if(!AllowExperimentalMonitor&&e.ChangedButton==MouseButton.Left){e.Handled=true;ShowExperimentalDisabled();}};
