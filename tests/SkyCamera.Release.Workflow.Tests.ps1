@@ -1,0 +1,55 @@
+$ErrorActionPreference = 'Stop'
+$workflow = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../.github/workflows/release.yml') -Raw
+$definition = [regex]::Match($workflow, '(?ms)^          function Read-Api\(.*?(?=^          function Run-Gh)')
+if (!$definition.Success) { throw 'Read-Api definition was not found in release.yml.' }
+. ([scriptblock]::Create([regex]::Replace($definition.Value, '(?m)^          ', '')))
+$headers = @{ Accept = 'application/json' }
+# Use the real Invoke-RestMethod against a local HTTP endpoint: mocks that emit
+# ordinary arrays miss its single-pipeline-object behavior for JSON arrays.
+Add-Type -TypeDefinition @'
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+public static class SkyCameraReleaseApiFixture
+{
+    public static (int Port, Task Server) Start()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            try
+            {
+                string[] bodies = { "[]", "[{\"tag_name\":\"v0.8.7-r1\",\"draft\":true}]", "[{\"name\":\"a\"},{\"name\":\"b\"}]", "{\"id\":42}" };
+                foreach (var body in bodies)
+                {
+                    using var client = await listener.AcceptTcpClientAsync();
+                    using var stream = client.GetStream();
+                    using var reader = new System.IO.StreamReader(stream, Encoding.ASCII, false, 1024, true);
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+                    byte[] bytes = Encoding.UTF8.GetBytes(body);
+                    byte[] header = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " + bytes.Length + "\r\n\r\n");
+                    await stream.WriteAsync(header); await stream.WriteAsync(bytes); await stream.FlushAsync();
+                }
+            }
+            finally { listener.Stop(); }
+        });
+        return (port, server);
+    }
+}
+'@
+$fixture = [SkyCameraReleaseApiFixture]::Start()
+$url = 'http://127.0.0.1:' + $fixture.Item1 + '/'
+$empty = @(Read-Api $url)
+if ($empty.Count -ne 0) { throw 'Empty API arrays must enumerate to zero items.' }
+$drafts = @(Read-Api $url)
+if ($drafts.Count -ne 1 -or @($drafts | Where-Object tag_name -CEQ 'v0.8.7-r1').Count -ne 1) { throw 'Draft lookup must receive a release object rather than a nested array.' }
+$assets = @(Read-Api $url)
+if ($assets.Count -ne 2 -or $assets[1].name -cne 'b') { throw 'Asset pagination must count individual assets.' }
+$metadata = Read-Api $url
+if ($metadata.id -ne 42) { throw 'Single-object API responses must remain intact.' }
+$fixture.Item2.GetAwaiter().GetResult()
+Write-Output '4 release workflow REST-array checks passed'

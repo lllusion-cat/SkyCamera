@@ -86,6 +86,7 @@ jobs:
           & ./tools/Set-CiDisplay.ps1 -Apply
           & ./Skycamera/test.ps1
           if ($LASTEXITCODE -ne 0) { throw 'SkyCamera regression checks failed.' }
+          & ./tests/SkyCamera.Release.Workflow.Tests.ps1
 
       - name: Build installation and update assets
         run: |
@@ -157,7 +158,12 @@ jobs:
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
           $api = "https://api.github.com/repos/$env:UPDATE_REPOSITORY"
           function Read-Api([string]$Url, [switch]$AllowMissing) {
-            try { Invoke-RestMethod $Url -Headers $headers -TimeoutSec 60 -MaximumRetryCount 3 -RetryIntervalSec 2 }
+            try {
+              # Invoke-RestMethod writes a JSON array as ONE pipeline object.
+              # Enumerate explicitly so draft lookup, pagination and asset counts work.
+              $result = Invoke-RestMethod $Url -Headers $headers -TimeoutSec 60 -MaximumRetryCount 3 -RetryIntervalSec 2
+              foreach ($item in $result) { $item }
+            }
             catch { if ($AllowMissing -and [int]$_.Exception.Response.StatusCode -eq 404) { return $null }; throw }
           }
           function Run-Gh([string[]]$Arguments) {
