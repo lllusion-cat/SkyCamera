@@ -17,3 +17,5 @@ diagnostics/
 *.lib
 *.exp
 Skycamera/native/
+
+Skycamera/Version.props.lock

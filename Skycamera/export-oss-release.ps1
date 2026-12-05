@@ -9,8 +9,8 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Repository must be OWNER/REPO.' }
 $manifest = Get-Content -LiteralPath (Join-Path $ReleaseDirectory 'release.json') -Raw | ConvertFrom-Json
-if (!$Tag) { $Tag = 'v' + $manifest.Version + '-' + $manifest.ReleaseId.Split('-')[-1].Substring(0,8) }
-if ($Tag -notmatch '^[A-Za-z0-9_.-]+$') { throw 'Invalid release tag.' }
+if (!$Tag) { $Tag = 'v' + $manifest.Version }
+if ($Tag -cne ('v' + $manifest.Version)) { throw 'Release tag must exactly match the product version.' }
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'OutputDirectory already exists; use a fresh directory.' }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 $base = 'https://github.com/' + $Repository + '/releases/download/' + $Tag + '/'

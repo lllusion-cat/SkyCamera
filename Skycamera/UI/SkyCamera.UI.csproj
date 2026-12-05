@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><Version>0.8.7</Version><EnableDefaultCompileItems>false</EnableDefaultCompileItems><EnableDefaultPageItems>false</EnableDefaultPageItems></PropertyGroup>
+<PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><EnableDefaultPageItems>false</EnableDefaultPageItems></PropertyGroup>
 <ItemGroup>
 <Compile Include="../WpfApp1/*.cs" Exclude="../WpfApp1/App.xaml.cs;../WpfApp1/AssemblyInfo.cs" Link="%(Filename)%(Extension)"/>
 <Page Include="../WpfApp1/*.xaml" Exclude="../WpfApp1/App.xaml" Link="%(Filename)%(Extension)"/>

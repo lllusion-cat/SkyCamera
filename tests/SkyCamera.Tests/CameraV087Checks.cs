@@ -26,7 +26,8 @@ internal static class CameraV087Checks
             &&value.Motion.FocusTarget==null&&!value.Zoom.Enabled&&!value.Rotation.Enabled&&!value.Rotation.Smooth,
             "Config never restores injection, activation flags or a previous scene's fixed target");
         bool Bad(Action action){try{action();return false;}catch(InvalidDataException){return true;}}
-        string future=Path.Combine(folder,"future.skyconfig");CameraConfigDocument.Create(config,"0.8.8").Write(future,"0.8.8");
+        string futureVersion=new Version(Version.Parse(AppInformation.Version).Major+1,0,0,0).ToString(4);
+        string future=Path.Combine(folder,"future.skyconfig");CameraConfigDocument.Create(config,futureVersion).Write(future,futureVersion);
         check(Bad(()=>CameraConfigDocument.Read(future,"0.8.7")),"older Config readers refuse files emitted by newer releases");
         string original=File.ReadAllText(future);var store=new CameraUserConfigStore(future);store.Load();
         check(store.ReadBlocked&&Bad(()=>store.Save(config))&&File.ReadAllText(future)==original,

@@ -9,3 +9,5 @@ $onlineTests = Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.Upd
 & dotnet run --project $onlineTests -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw "SkyCamera OSS incremental tests failed: $LASTEXITCODE" }
 & (Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.Publish.Tests.ps1')
+& (Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.Versioning.Tests.ps1')
+& (Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.Release.Workflow.Tests.ps1')

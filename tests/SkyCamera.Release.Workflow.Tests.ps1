@@ -53,3 +53,34 @@ $metadata = Read-Api $url
 if ($metadata.id -ne 42) { throw 'Single-object API responses must remain intact.' }
 $fixture.Item2.GetAwaiter().GetResult()
 Write-Output '4 release workflow REST-array checks passed'
+
+# Execute the workflow's real tag expression and forward-version guard offline.
+$tagExpression = [regex]::Match($workflow, 'if \(\$env:RELEASE_TAG -notmatch ''([^'']+)''\)').Groups[1].Value
+if (!$tagExpression) { throw 'Release tag validation was not found.' }
+foreach ($tag in @('v0.8.8.0','v1.0.0.0')) {
+    if ($tag -cnotmatch $tagExpression) { throw "Four-part tag was rejected: $tag" }
+}
+foreach ($tag in @('v0.8.8','v0.8.8-r1','v0.8.8.0-r1','v01.2.3.4','v0.8.8.0-preview')) {
+    if ($tag -cmatch $tagExpression) { throw "Noncanonical tag was accepted: $tag" }
+}
+if (!$workflow.Contains('-GitHubTag $env:RELEASE_TAG -ReuseVersion') -or
+    !$workflow.Contains('Read-SkyCameraVersion') -or $workflow.Contains('PropertyGroup.Version')) {
+    throw 'Tagged CI must consume Version.props without allocating another version.'
+}
+$guard = [regex]::Match($workflow, '(?ms)^          function Assert-ForwardRelease \{.*?(?=^          Assert-ForwardRelease)')
+if (!$guard.Success) { throw 'Forward release guard was not found.' }
+. ([scriptblock]::Create([regex]::Replace($guard.Value, '(?m)^          ', '')))
+$originalTag = $env:RELEASE_TAG
+try {
+    function Read-Api([string]$Url, [switch]$AllowMissing) { [pscustomobject]@{tag_name=$script:fixtureLatest} }
+    $api='offline://fixture'
+    foreach ($old in @('v0.8.7','v0.8.7-r1','v0.8.7.0')) {
+        $script:fixtureLatest=$old; $env:RELEASE_TAG='v0.8.8.0'
+        Assert-ForwardRelease
+    }
+    $script:fixtureLatest='v0.8.9.0'; $env:RELEASE_TAG='v0.8.8.0'
+    $rejected=$false
+    try { Assert-ForwardRelease } catch { $rejected=$true }
+    if (!$rejected) { throw 'Latest must never move backward.' }
+} finally { $env:RELEASE_TAG=$originalTag }
+Write-Output '12 release workflow version checks passed'

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'SkyCamera.Launcher'">
+    <SkyCameraBootstrapBuild>true</SkyCameraBootstrapBuild>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Version.props" />
+</Project>

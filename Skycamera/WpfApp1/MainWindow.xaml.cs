@@ -32,6 +32,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     internal MainWindow(bool preview, CameraMediaPathStore? mediaStore = null, CameraHotkeyStore? hotkeyStore = null,CameraRouteExportSettings? routeExportStore=null)
     {
         InitializeComponent();
+        Title = "SkyCamera " + AppInformation.Version + " · 相机增强";
+        AppTitleBar.Title = "SkyCamera " + AppInformation.Version;
         if (!preview) _camera.ConfigureUserStore(new());
         if(routeExportStore!=null)_camera.RouteExportSettings=routeExportStore;
         _settings = new CameraSettingsPage(_camera, mediaStore);

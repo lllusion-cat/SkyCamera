@@ -1,31 +1,62 @@
-param([switch]$SelfContained = $true, [string]$OutputRoot = '', [string]$ArchiveDirectory = '', [string]$GitHubRepository = 'lllusion-cat/SkyCamera-Update', [string]$PreviousOssManifest = '', [string]$GitHubTag = '')
+param([switch]$SelfContained = $true, [string]$OutputRoot = '', [string]$ArchiveDirectory = '', [string]$GitHubRepository = 'lllusion-cat/SkyCamera-Update', [string]$PreviousOssManifest = '', [string]$GitHubTag = '', [switch]$ReuseVersion, [switch]$BuildOnly, [ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'
-if (!$SelfContained) { throw '模块化发布需要自带运行环境，请保留 SelfContained。' }
+if (!$BuildOnly -and !$SelfContained) { throw '模块化发布需要自带运行环境，请保留 SelfContained。' }
+. (Join-Path $PSScriptRoot 'versioning.ps1')
+$versionFile = Join-Path $PSScriptRoot 'Version.props'
+if ($GitHubTag -and !$ReuseVersion) { throw 'Tagged builds must use -ReuseVersion; allocate and commit the version before tagging.' }
+# Hold the same lock as manual bumps for the entire graph and publication.
+$cameraBuildLock = Enter-SkyCameraVersionLock $versionFile
+try {
+$cameraVersion = if ($ReuseVersion) { Read-SkyCameraVersion $versionFile } else { Update-SkyCameraVersion $versionFile 'Patch' }
+if ($GitHubTag -and $GitHubTag -cne ('v' + $cameraVersion)) { throw 'GitHub tag must exactly match vMajor.Minor.Patch.Build in Version.props.' }
+$versionArgument = '-p:SkyCameraProductVersion=' + $cameraVersion
+$cameraProject = Join-Path $PSScriptRoot 'WpfApp1/WpfApp1.csproj'
+Write-Host ('SkyCamera product version: ' + $cameraVersion)
+if ($BuildOnly) {
+    & dotnet build $cameraProject -c $Configuration $versionArgument --nologo
+    if ($LASTEXITCODE -ne 0) { throw "SkyCamera build failed: $LASTEXITCODE" }
+    Assert-SkyCameraAssemblyVersion (Join-Path $PSScriptRoot "WpfApp1/bin/$Configuration/net10.0-windows/SkyCamera.dll") $cameraVersion
+    Write-Output $cameraVersion
+    return
+}
+if (!$OutputRoot) { $OutputRoot = Join-Path $PSScriptRoot 'publish' }
+$OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
+if (!$ArchiveDirectory) { $ArchiveDirectory = Join-Path $OutputRoot 'packages' }
+$ArchiveDirectory = [IO.Path]::GetFullPath($ArchiveDirectory)
+$cameraArchive = Join-Path $ArchiveDirectory ('SkyCamera-' + $cameraVersion + '-win-x64.zip')
+if (Test-Path -LiteralPath $cameraArchive) { throw "A package already uses this version; do not overwrite it: $cameraArchive" }
+if (Test-Path -LiteralPath (Join-Path $OutputRoot 'active.json')) {
+    $previous = Get-Content -LiteralPath (Join-Path $OutputRoot 'active.json') -Raw | ConvertFrom-Json
+    [version]$previousVersion = $previous.Version
+    $previousVersion = [version]::new($previousVersion.Major, $previousVersion.Minor, $previousVersion.Build, [Math]::Max(0, $previousVersion.Revision))
+    if ([version]$cameraVersion -le $previousVersion) { throw 'The publication already has this or a newer product version. Allocate a new version or retry in a fresh output directory.' }
+}
 $nativeMonitor = Join-Path $PSScriptRoot 'native/SkyCamera.Monitor.dll'
 $nativeMonitorSource = Join-Path $PSScriptRoot '../SkyTool/WpfApp1/Core/Camera/CameraMonitorNative.cpp'
 if (!(Test-Path -LiteralPath $nativeMonitor) -or (Get-Item $nativeMonitorSource).LastWriteTimeUtc -gt (Get-Item $nativeMonitor).LastWriteTimeUtc) {
     & (Join-Path $PSScriptRoot 'build-monitor-native.ps1')
     if ($LASTEXITCODE -ne 0) { throw 'Native monitor build failed' }
 }
-$cameraProject = Join-Path $PSScriptRoot 'WpfApp1/WpfApp1.csproj'
-$cameraVersion = ([xml](Get-Content -LiteralPath $cameraProject -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 $releaseId = $cameraVersion + '-' + [guid]::NewGuid().ToString('N')
 $cameraStaging = Join-Path $PSScriptRoot ('.build-temp/SkyCamera-publish-' + [guid]::NewGuid().ToString('N'))
 $artifactDirectory = Join-Path $cameraStaging 'artifacts'
-if (!$OutputRoot) { $OutputRoot = Join-Path $PSScriptRoot 'publish' }
-$OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
-if (!$ArchiveDirectory) { $ArchiveDirectory = Join-Path $OutputRoot 'packages' }
 New-Item -ItemType Directory -Path $ArchiveDirectory -Force | Out-Null
 $appStaging = Join-Path $cameraStaging 'app'
 $installStaging = Join-Path $cameraStaging 'install'
 $updaterStaging = Join-Path $installStaging ('updater/' + $releaseId)
 $launcherStaging = Join-Path $cameraStaging 'launcher'
 New-Item -ItemType Directory -Path $appStaging,$installStaging,$updaterStaging,$launcherStaging -Force | Out-Null
-& dotnet publish $cameraProject -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $appStaging --nologo
+& dotnet publish $cameraProject -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory $versionArgument '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $appStaging --nologo
 if ($LASTEXITCODE -ne 0) { throw "SkyCamera publish failed: $LASTEXITCODE" }
-& dotnet publish (Join-Path $PSScriptRoot 'HealthCheck/SkyCamera.HealthCheck.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $appStaging --nologo
+& dotnet publish (Join-Path $PSScriptRoot 'HealthCheck/SkyCamera.HealthCheck.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory $versionArgument '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $appStaging --nologo
 if ($LASTEXITCODE -ne 0) { throw "Candidate health probe publish failed: $LASTEXITCODE" }
-foreach ($document in @('README.md','CHANGELOG.md','COMPATIBILITY.md')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $document) -Destination $appStaging }
+foreach ($assembly in @('SkyCamera.dll','SkyCamera.UI.dll','SkyCamera.HealthCheck.dll','SkyCamera.Update.Client.dll','SkyCamera.Update.Contracts.dll','Sky.Camera.Contracts.dll','Sky.Camera.Core.dll','Sky.Camera.Application.dll','Sky.Camera.Services.dll')) {
+    Assert-SkyCameraAssemblyVersion (Join-Path $appStaging $assembly) $cameraVersion
+}
+foreach ($document in @('README.md','CHANGELOG.md','COMPATIBILITY.md','VERSIONING.md')) {
+    (Get-Content -LiteralPath (Join-Path $PSScriptRoot $document) -Raw).Replace('{{VERSION}}', $cameraVersion) |
+        Set-Content -LiteralPath (Join-Path $appStaging $document) -Encoding utf8 -NoNewline
+}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ThirdParty') -Destination $appStaging -Recurse
 $files = @(Get-ChildItem -LiteralPath $appStaging -File -Recurse | Sort-Object FullName | ForEach-Object {
     [ordered]@{ Path = [IO.Path]::GetRelativePath($appStaging,$_.FullName).Replace('\','/'); Length = $_.Length; Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
@@ -33,11 +64,20 @@ $files = @(Get-ChildItem -LiteralPath $appStaging -File -Recurse | Sort-Object F
 [ordered]@{ Schema = 1; ReleaseId = $releaseId; Version = $cameraVersion; EntryPoint = 'SkyCamera.exe'; Files = $files } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $appStaging 'release.json') -Encoding utf8
 $updateArchive = Join-Path $ArchiveDirectory ('SkyCamera-' + $releaseId + '-update.zip')
 Compress-Archive -Path (Join-Path $appStaging '*') -DestinationPath $updateArchive
-& dotnet publish (Join-Path $PSScriptRoot 'Updater/SkyCamera.Updater.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $updaterStaging --nologo
+& dotnet publish (Join-Path $PSScriptRoot 'Updater/SkyCamera.Updater.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory $versionArgument '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $updaterStaging --nologo
 if ($LASTEXITCODE -ne 0) { throw "Updater publish failed: $LASTEXITCODE" }
-& dotnet publish (Join-Path $PSScriptRoot 'Launcher/SkyCamera.Launcher.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $launcherStaging --nologo
-if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed: $LASTEXITCODE" }
-Copy-Item -LiteralPath (Join-Path $launcherStaging 'SkyCamera.exe') -Destination $installStaging
+$updaterVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $updaterStaging 'SkyCamera.Updater.exe'))
+if ($updaterVersion.FileVersion -cne $cameraVersion -or $updaterVersion.ProductVersion -cne $cameraVersion) { throw 'Updater product version mismatch.' }
+if (Test-Path -LiteralPath (Join-Path $OutputRoot 'active.json')) {
+    # Reuse the installed bootstrap, including its bundled protocol dependencies.
+    Copy-Item -LiteralPath (Join-Path $OutputRoot 'SkyCamera.exe') -Destination $installStaging
+} else {
+    # Keep the bootstrap graph's fixed identities out of application intermediates.
+    $bootstrapArtifacts = Join-Path $cameraStaging 'bootstrap-artifacts'
+    & dotnet publish (Join-Path $PSScriptRoot 'Launcher/SkyCamera.Launcher.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $bootstrapArtifacts '-p:SkyCameraBootstrapBuild=true' '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:EnableCompressionInSingleFile=true' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $launcherStaging --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed: $LASTEXITCODE" }
+    Copy-Item -LiteralPath (Join-Path $launcherStaging 'SkyCamera.exe') -Destination $installStaging
+}
 ConvertTo-Json $releaseId | Set-Content -LiteralPath (Join-Path $installStaging 'updater/active.json') -Encoding utf8
 $updateSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'updates/update-source.example.json') -Raw | ConvertFrom-Json
 $updateSource.ManifestUrl = 'https://github.com/' + $GitHubRepository + '/releases/latest/download/version.json'
@@ -45,8 +85,7 @@ $updateSource | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installSta
 & (Join-Path $updaterStaging 'SkyCamera.Updater.exe') --install $updateArchive --root $installStaging --no-launch
 if ($LASTEXITCODE -ne 0) { throw "Independent install/health check failed: $LASTEXITCODE. Artifacts retained at $cameraStaging" }
 # Package only the clean installation, never packages, logs or history from OutputRoot.
-$cameraArchive = Join-Path $ArchiveDirectory ('SkyCamera-' + $cameraVersion + '-win-x64.zip')
-Compress-Archive -Path (Join-Path $installStaging '*') -DestinationPath $cameraArchive -Force
+Compress-Archive -Path (Join-Path $installStaging '*') -DestinationPath $cameraArchive
 foreach ($archive in @($cameraArchive,$updateArchive)) {
     ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($archive)) | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
 }
@@ -54,6 +93,8 @@ $ossOutput = Join-Path $OutputRoot ('github-assets/' + $releaseId)
 New-Item -ItemType Directory -Path (Split-Path -Parent $ossOutput) -Force | Out-Null
 & (Join-Path $PSScriptRoot 'export-oss-release.ps1') -ReleaseDirectory (Join-Path $installStaging ('releases/' + $releaseId)) -FullUpdatePackage $updateArchive -OutputDirectory $ossOutput -Repository $GitHubRepository -Tag $GitHubTag -PreviousManifest $PreviousOssManifest
 if ($LASTEXITCODE -ne 0) { throw 'OSS publication asset generation failed.' }
+$ossRecord = @(Get-Content -LiteralPath (Join-Path $ossOutput 'version.json') -Raw | ConvertFrom-Json)[0]
+if ($ossRecord.Version -cne $cameraVersion -or $ossRecord.SkyCamera.Version -cne $cameraVersion) { throw 'OSS manifest product version mismatch.' }
 if (Test-Path -LiteralPath (Join-Path $OutputRoot 'active.json')) {
     # Keep the stable launcher in place. Only an independent process installs application DLLs.
     $installedLauncher = Join-Path $OutputRoot 'SkyCamera.exe'
@@ -86,3 +127,4 @@ $resolvedStaging = [IO.Path]::GetFullPath($cameraStaging)
 $stagingParent = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '.build-temp')) + [IO.Path]::DirectorySeparatorChar
 if (!$resolvedStaging.StartsWith($stagingParent,[StringComparison]::OrdinalIgnoreCase)) { throw 'Staging cleanup escaped workspace.' }
 Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
+} finally { $cameraBuildLock.Dispose() }

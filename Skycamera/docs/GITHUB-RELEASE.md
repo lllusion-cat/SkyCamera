@@ -49,7 +49,7 @@ Secret 放在私有源码仓库。工作流内置 `GITHUB_TOKEN` 仅通过 `cont
 SkyCamera/                         私有 Git 仓库根
 ├─ .github/workflows/release.yml
 ├─ Skycamera/
-│  ├─ build.ps1                    本次增加可选参数 -GitHubTag
+│  ├─ build.ps1                    参数 -ReuseVersion -GitHubTag
 │  ├─ export-oss-release.ps1
 │  ├─ build-monitor-native.ps1
 │  ├─ test.ps1
@@ -63,7 +63,9 @@ SkyCamera/                         私有 Git 仓库根
    ├─ SkyCamera.Tests/
    ├─ SkyCamera.Updater.Tests/
    ├─ SkyCamera.Update.Client.Tests/
-   └─ SkyCamera.Publish.Tests.ps1
+   ├─ SkyCamera.Publish.Tests.ps1
+   ├─ SkyCamera.Versioning.Tests.ps1
+   └─ SkyCamera.Release.Workflow.Tests.ps1
 ```
 
 不能只上传当前 `Skycamera/` 目录：UI、业务模块、原生监测和回归项目引用其兄弟目录。工作流会先检查关键路径，再在 windows-2022 上安装 .NET 10 SDK，使用已安装的 MSVC x64 和 Windows SDK 编译原生监测库。
@@ -72,27 +74,29 @@ SkyCamera/                         私有 Git 仓库根
 
 ## 发布版本与命名
 
+唯一产品版本来源为 `Skycamera/Version.props`，固定使用 `Major.Minor.Patch.Build` 四段数字，各段不超过 65534，不带前导零。程序集、界面、更新清单和完整安装包使用同一产品版本。稳定启动器另用 BootstrapVersion，普通更新保持其身份。
+
 | 项目 | 规则 | 示例 |
 |---|---|---|
-| 首次发布某程序版本 | `v` + 数字程序版本 | `v0.8.8` |
-| 同程序版本修订 | 原 Tag + `-r` + 正整数，递增 | `v0.8.8-r1`、`v0.8.8-r2` |
-| 公开仓库 Tag | 与私有源码触发 Tag 完全一致 | `v0.8.8-r1` |
-| Release 标题 | `SkyCamera <Tag>` | `SkyCamera v0.8.8-r1` |
-| 程序 Version | 三段或四段 .NET 数字版本，必须与 WPF csproj 一致 | `0.8.8` |
-| ReleaseId | 由现有构建脚本生成，每次构建唯一 | `0.8.8-<32位GUID>` |
+| 私有源码触发 Tag | `v` + 四段产品版本，必须与 Version.props 完全一致 | `v0.8.8.0` |
+| 公开仓库 Tag | 与私有源码触发 Tag 完全一致 | `v0.8.8.0` |
+| Release 标题 | `SkyCamera <Tag>` | `SkyCamera v0.8.8.0` |
+| 程序 Version | Version.props 中的四段产品版本 | `0.8.8.0` |
+| ReleaseId | 产品版本加每次构建唯一 GUID | `0.8.8.0-<32位GUID>` |
 
-`-r1` 是发布修订编号，version.json 中 Version 仍为 `0.8.8`，不是 SemVer prerelease。本协议暂不支持 `-beta`、`-rc`，工作流会拒绝这些 Tag。已公开 Tag 不覆盖，修复后使用新版本或新修订 Tag。
+日常顶层 `build.ps1`（包括 -BuildOnly）自动将 Patch 加一并将 Build 归零；Major/Minor 阶段升级只通过 `bump-version.ps1` 显式执行。分配失败后保留已分配版本，重试和 CI 使用 `-ReuseVersion`。并发锁贯穿顶层构建，禁止覆盖已发布安装包或当前同版本及更新版本的安装。
 
-例如将所有相关项目版本按需要更新、WPF 主项目 Version 设为 `0.8.8`，提交后：
+本次已在本地分配并验证 `0.8.8.0`，发布时复用，不重复递增：
 
 ```powershell
-git tag v0.8.8
-git push origin v0.8.8
+# 如需本地重新构建，务必使用新的输出目录，保留已生成的安装包
+pwsh -File Skycamera/build.ps1 -ReuseVersion -GitHubTag v0.8.8.0 -OutputRoot C:/Temp/SkyCamera-0.8.8.0-verification
+# 提交所有版本文件与工作流后触发 CI
+git tag v0.8.8.0
+git push origin v0.8.8.0
 ```
 
-保持程序版本 `0.8.8` 发布修订时，提交修正后改用 `v0.8.8-r1`。不要把示例版本直接用于尚未更新版本号的源码。
-
-构建脚本新增的 `-GitHubTag` 原样传递给导出脚本。CI 始终传入源码 Tag，避免导出脚本默认生成另一个带随机后缀的 Tag，导致清单内所有下载链接与真实 Release 不一致。本地未传入时保留原有默认行为。
+CI 在 runner 新临时目录构建，始终传入 `-ReuseVersion -GitHubTag <源码Tag>`，清单下载链接使用相同 Tag。新 Tag 不再接受三段、`-rN` 或 `-beta/-rc`；旧三段/-rN Release 仅作为历史比较输入兼容。已公开 Tag 不覆盖，代码修正需分配更高的四段产品版本后推送新 Tag。详细命令见 `../VERSIONING.md`。
 
 ## Release 附件规范
 
@@ -113,7 +117,7 @@ git push origin v0.8.8
 单个文件链接形如：
 
 ```text
-https://github.com/lllusion-cat/SkyCamera-Update/releases/download/v0.8.8/file-<sha256>.bin
+https://github.com/lllusion-cat/SkyCamera-Update/releases/download/v0.8.8.0/file-<sha256>.bin
 ```
 
 version.json 使用不可变的特定 Tag 下载地址描述附件，客户端入口使用 latest 下载地址。用户可在设置页将更新源设为：
@@ -130,7 +134,7 @@ https://github.com/lllusion-cat/SkyCamera-Update/releases/latest/download/versio
 
 发布采用草稿暂存，上传完成后逐项核对附件数量、大小、uploaded 状态和 GitHub API 的 SHA-256 digest；API 未提供 digest 时下载附件重新计算。核对完成才公开，先显式 `latest=false`，匿名下载精确 Tag 下的 version.json 校验哈希，并对全部附件执行匿名 HEAD 检查，最后显式设为 Latest。
 
-所有版本共用发布 concurrency 组，不取消已开始的上传。GitHub 的队列不保证按版本排序，且同组最多保留一个 pending run；密集推送可能替换尚未执行的 pending run，实际发布以 Actions 页面为准，需要时重跑被取消的 Tag 工作流。Latest 切换前比较数字版本与修订号，旧 Tag 不会自动将 Latest 切回旧版本。外部人工发布不受此队列约束，避免在同一时间手工修改 Latest。
+所有版本共用发布 concurrency 组，不取消已开始的上传。GitHub 的队列不保证按版本排序，且同组最多保留一个 pending run；密集推送可能替换尚未执行的 pending run，实际发布以 Actions 页面为准，需要时重跑被取消的 Tag 工作流。Latest 切换前比较数字版本（兼容历史修订号），旧 Tag 不会自动将 Latest 切回旧版本。外部人工发布不受此队列约束，避免在同一时间手工修改 Latest。
 
 - GitHub Release 单文件必须 **小于 2 GiB**。工作流按字节拒绝 `>= 2 GiB` 的任何附件。
 - 一个 Release 最多 **1000** 个附件。超限立即停止，不生成不完整清单。
@@ -139,7 +143,7 @@ https://github.com/lllusion-cat/SkyCamera-Update/releases/latest/download/versio
 - 清单中的 Hash/Sha256 是 SHA-256。附带 `.sha256` 便于手工校验；SHA-256 一致性校验不等于发布者数字签名。
 - 上传前或草稿核验失败：草稿保留，原 Latest 保持。可在 Actions 中 Re-run jobs；相同源码提交的草稿允许覆盖上传。重新构建会生成新 ReleaseId，工作流仅删除该草稿里不再属于本次产物的旧附件。
 - 同 Tag 草稿若来自另一个源码提交，拒绝覆盖；不要强制移动源码 Tag。已公开同 Tag 也会拒绝重发。
-- 已公开、尚未提升 Latest 的阶段若匿名下载失败：工作流失败并保留该 Release，最后的 Latest 提升步骤不会运行。旧 Latest 是否保持还受 GitHub 对首次发布、人工操作的处理影响；首次发布没有旧 Latest 可保留。修复问题后用新修订 Tag，或人工核实所有附件可匿名下载后再选择 Latest。
+- 已公开、尚未提升 Latest 的阶段若匿名下载失败：工作流失败并保留该 Release，最后的 Latest 提升步骤不会运行。旧 Latest 是否保持还受 GitHub 对首次发布、人工操作的处理影响；首次发布没有旧 Latest 可保留。修复问题后用更高四段版本的新 Tag，或人工核实所有附件可匿名下载后再选择 Latest。
 - 公开仓库的 README、Tag、Release 元数据可公开；私有源码与 PAT 不上传。GitHub 自动生成的 Source code 附件不是安装包。
 
 已初始化两个仓库、推送私有源码和工作流，并在私有仓库设置 UPDATE_REPO_PAT。首次真实发布与客户端冒烟结果见 RELEASE-SMOKE.md。当前 Secret 复用了已有具备 repo 权限的账户凭据；后续可替换为仅限公开更新仓库 Contents 写权限的 fine-grained PAT。

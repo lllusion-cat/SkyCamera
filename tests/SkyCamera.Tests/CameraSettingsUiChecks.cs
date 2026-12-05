@@ -38,8 +38,10 @@ internal static partial class Program
         var photos=(TextBox)settings.FindName("PhotoPathText");var videos=(TextBox)settings.FindName("VideoPathText");
         var openPhotos=(Button)settings.FindName("OpenPhotosButton");var openVideos=(Button)settings.FindName("OpenVideosButton");
         var saveMedia=(Button)settings.FindName("SaveMediaButton");
-        Check(window.Icon!=null && window.Title.Contains("0.8.7") && AppInformation.Version=="0.8.7"
-            && ((TextBlock)settings.FindName("VersionText")).Text=="程序版本 0.8.7","executable metadata, window icon and about page consistently identify version 0.8.7");
+        Check(window.Icon!=null && window.Title.Contains(AppInformation.Version)
+            && AppInformation.Version==typeof(MainWindow).Assembly.GetName().Version!.ToString(4)
+            && ((TextBlock)settings.FindName("VersionText")).Text=="程序版本 "+AppInformation.Version,
+            "executable metadata, window title and about page consistently identify the full product version");
         Check(((TextBlock)settings.FindName("AuthorText")).Text=="sky.柠檬气泡"
             && ((TextBlock)settings.FindName("DouyinText")).Text=="sky.柠檬气泡"
             && ((TextBlock)settings.FindName("FrameworkText")).Text.Contains(".NET 10 · WPF · WPF UI 4.3.0"),"about page shows the requested author, Douyin account and actual application frameworks");

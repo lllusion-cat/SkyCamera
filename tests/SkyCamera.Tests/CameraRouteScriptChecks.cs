@@ -21,13 +21,14 @@ internal static class CameraRouteScriptChecks
         check(Path.GetFileName(file)=="社区 _ 环绕.skyroute"&&Path.GetDirectoryName(file)==root,"export derives a safe file name from the track without escaping the configured directory");
         string same=script.Write(root,AppInformation.Version);
         check(Path.GetFileName(same)=="社区 _ 环绕（2）.skyroute"&&File.ReadAllText(file)==File.ReadAllText(same),"repeated exports receive a numbered name and preserve existing community scripts");
-        check(CameraRouteScript.Read(file,"0.8.8").Track.Route.Target==route.Target,"a newer application reads the established older script format");
+        string futureVersion=new Version(Version.Parse(AppInformation.Version).Major+1,0,0,0).ToString(4);
+        check(CameraRouteScript.Read(file,futureVersion).Track.Route.Target==route.Target,"a newer application reads the established older script format");
         bool Bad(Action action){try{action();return false;}catch(Exception ex)when(ex is InvalidDataException or System.Text.Json.JsonException){return true;}}
         check(Bad(()=>CameraRouteScript.Read(file,"0.8.5")),"an older application refuses scripts created by a newer application");
         string original=File.ReadAllText(file);string edited=Path.Combine(root,"edited.skyroute");
         void Mutate(Action<JsonObject> edit){var node=JsonNode.Parse(original)!.AsObject();edit(node);File.WriteAllText(edited,node.ToJsonString());}
         Mutate(n=>n["SchemaVersion"]=2);check(Bad(()=>CameraRouteScript.Read(edited,AppInformation.Version)),"unknown future script schemas are rejected before importing a track");
-        Mutate(n=>n["CreatedWithVersion"]="0.8.8");check(Bad(()=>CameraRouteScript.Read(edited,AppInformation.Version)),"producer version cannot bypass reader compatibility through an older minimum version");
+        Mutate(n=>n["CreatedWithVersion"]=futureVersion);check(Bad(()=>CameraRouteScript.Read(edited,AppInformation.Version)),"producer version cannot bypass reader compatibility through an older minimum version");
         Mutate(n=>n["Format"]="other");check(Bad(()=>CameraRouteScript.Read(edited,AppInformation.Version)),"unrelated JSON is not treated as a camera route");
         Mutate(n=>n.Remove("SchemaVersion"));check(Bad(()=>CameraRouteScript.Read(edited,AppInformation.Version)),"missing required schema metadata cannot silently default to a supported version");
         Mutate(n=>n["Track"]!["Route"]!["Points"]![0]!["Pose"]!["Zoom"]=200);check(Bad(()=>CameraRouteScript.Read(edited,AppInformation.Version)),"shared scripts preserve normal camera parameter validation");

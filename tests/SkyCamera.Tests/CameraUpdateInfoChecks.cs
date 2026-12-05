@@ -11,9 +11,10 @@ internal static class CameraUpdateInfoChecks
         check(!store.HasSeen(AppInformation.Version) && !Directory.Exists(root),"first update check neither hides the release nor writes preferences");
         store.MarkSeen(AppInformation.Version);
         check(new CameraUpdateNoticeStore(file).HasSeen(AppInformation.Version),"viewed update is remembered across application restarts");
-        check(!store.HasSeen("0.8.8"),"a future release retains its own first-launch update notice");
-        store.MarkSeen("0.8.8");
-        check(store.HasSeen("0.8.8") && store.HasSeen(AppInformation.Version),"viewing another release preserves earlier read markers");
+        string futureVersion=new Version(Version.Parse(AppInformation.Version).Major+1,0,0,0).ToString(4);
+        check(!store.HasSeen(futureVersion),"a future release retains its own first-launch update notice");
+        store.MarkSeen(futureVersion);
+        check(store.HasSeen(futureVersion) && store.HasSeen(AppInformation.Version),"viewing another release preserves earlier read markers");
         check(CameraUpdateInfo.Changelog.Contains("v"+AppInformation.Version) && CameraUpdateInfo.Changelog.Contains("三维人物脚底锚点")
             && CameraUpdateInfo.Changelog.Contains("GeneralUpdate OSS") && CameraUpdateInfo.Changelog.Contains("社区运镜脚本分享")
             && CameraUpdateInfo.Changelog.Split('\n').Count(line=>line.StartsWith("## "))==3,

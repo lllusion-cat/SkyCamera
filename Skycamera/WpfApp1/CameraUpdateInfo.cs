@@ -38,7 +38,7 @@ internal static class CameraUpdateInfo
             using var resource = typeof(CameraUpdateInfo).Assembly.GetManifestResourceStream("SkyCamera.CHANGELOG.md")
                 ?? throw new InvalidDataException("未找到程序内置更新日志。");
             using var reader = new StreamReader(resource);
-            return reader.ReadToEnd();
+            return reader.ReadToEnd().Replace("{{VERSION}}", AppInformation.Version);
         }
     }
     internal static bool Show(Window owner, bool onlyIfNew = false, CameraUpdateNoticeStore store = null)

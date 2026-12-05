@@ -1,0 +1,11 @@
+<Project>
+  <!-- Validate only: restore, IDE evaluation and child builds never allocate versions. -->
+  <Target Name="ValidateSkyCameraVersion" BeforeTargets="PrepareForBuild">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(SkyCameraEffectiveVersion)', '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$'))"
+           Text="SkyCamera version must be Major.Minor.Patch.Build with four canonical numeric components." />
+    <Error Condition="$([System.Version]::Parse('$(SkyCameraEffectiveVersion)').Major) &gt; 65534 Or $([System.Version]::Parse('$(SkyCameraEffectiveVersion)').Minor) &gt; 65534 Or $([System.Version]::Parse('$(SkyCameraEffectiveVersion)').Build) &gt; 65534 Or $([System.Version]::Parse('$(SkyCameraEffectiveVersion)').Revision) &gt; 65534"
+           Text="SkyCamera version components must not exceed 65534; advance a stage explicitly." />
+    <Error Condition="'$(Version)' != '$(SkyCameraEffectiveVersion)' Or '$(AssemblyVersion)' != '$(SkyCameraEffectiveVersion)' Or '$(FileVersion)' != '$(SkyCameraEffectiveVersion)' Or '$(InformationalVersion)' != '$(SkyCameraEffectiveVersion)'"
+           Text="Conflicting SkyCamera version properties. Use Version.props or -p:SkyCameraProductVersion only." />
+  </Target>
+</Project>
