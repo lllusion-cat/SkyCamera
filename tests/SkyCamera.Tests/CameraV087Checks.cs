@@ -14,6 +14,8 @@ internal static class CameraV087Checks
         var config=new CameraUserPreferences{Filter=CameraFilter.Sketch,Aspect=CameraAspect.Square,FilterStrength=93,
             RecordingFps=60,GameFps=165, Professional=new(){Enabled=true,Temperature=7200,Contrast=27,RedCurve=curve,HueDegrees=-70},
             Quality=new(){Enabled=true,Detail=71,RenderPercent=150,SceneResolution=true},
+            RepairStrength=.42,RepairTileSize=512,RepairOverlap=12,
+            ReShade=Sky.Camera.ReShade.ReShadeSettings.Preset(2,true) with { Sharpen=.75f, ApplyToCapture=false },
             Motion=new(Cinematic:true,Smoothness:88,MovementRate:140,FixedPoint:true,FocusTarget:new("old",1,2,3)),
             Zoom=new(true,82,160),Rotation=new(){Enabled=true,Smooth=true,Strength=85}};
         CameraConfigDocument.Create(config,"0.8.6").Write(file,"0.8.6");
@@ -25,6 +27,14 @@ internal static class CameraV087Checks
         check(!value.Professional.Enabled&&!value.Quality.Enabled&&!value.Quality.SceneResolution&&!value.Motion.Active
             &&value.Motion.FocusTarget==null&&!value.Zoom.Enabled&&!value.Rotation.Enabled&&!value.Rotation.Smooth,
             "Config never restores injection, activation flags or a previous scene's fixed target");
+        check(value.RepairStrength==.42 && value.RepairTileSize==512 && value.RepairOverlap==12
+            &&value.ReShade.PresetIndex==2&&value.ReShade.Sharpen==.75f&&!value.ReShade.Enabled&&!value.ReShade.ApplyToCapture,
+            "Config persists AI repair and ReShade preferences while forcing ReShade off on restart");
+        check(config.Reset(CameraConfigArea.Quality).RepairStrength==.65
+            &&config.Reset(CameraConfigArea.Quality).ReShade==config.ReShade
+            &&config.Reset(CameraConfigArea.Display).ReShade==new Sky.Camera.ReShade.ReShadeSettings()
+            &&config.Reset(CameraConfigArea.Display).RepairStrength==.42,
+            "AI and ReShade regional resets preserve the other independent module");
         bool Bad(Action action){try{action();return false;}catch(InvalidDataException){return true;}}
         string futureVersion=new Version(Version.Parse(AppInformation.Version).Major+1,0,0,0).ToString(4);
         string future=Path.Combine(folder,"future.skyconfig");CameraConfigDocument.Create(config,futureVersion).Write(future,futureVersion);
@@ -36,17 +46,32 @@ internal static class CameraV087Checks
         check(Bad(()=>CameraConfigDocument.Read(file,"0.8.7")),"unknown Config schemas fail before applying preferences");
         node=JsonNode.Parse(valid)!.AsObject();node["Preferences"]!["Professional"]!["Contrast"]=101;File.WriteAllText(file,node.ToJsonString());
         check(Bad(()=>CameraConfigDocument.Read(file,"0.8.7")),"Config validates disabled professional values before normalization");
+        node=JsonNode.Parse(valid)!.AsObject();node["Preferences"]!["RepairOverlap"]=2;File.WriteAllText(file,node.ToJsonString());
+        check(Bad(()=>CameraConfigDocument.Read(file,"0.8.7")),"Config rejects invalid AI tile overlap before applying preferences");
+        node=JsonNode.Parse(valid)!.AsObject();node["Preferences"]!["ReShade"]!["Sharpen"]=9;File.WriteAllText(file,node.ToJsonString());
+        check(Bad(()=>CameraConfigDocument.Read(file,"0.8.7")),"Config rejects invalid ReShade uniform range even when disabled");
         store=new(Path.Combine(folder,"user-config.json"));store.Save(config);
         check(new CameraUserConfigStore(store.FilePath).Load().Professional.RedCurve==curve,"atomically saved user preferences survive restarting the store");
         foreach (var area in Enum.GetValues<CameraConfigArea>()) {
             var reset = config.Reset(area).Normalize();
             check(reset == CameraConfigDocument.Create(reset,"0.8.7").Preferences,
                 "reset preferences remain serializable and inactive: " + area);
-            if (area is not (CameraConfigArea.All or CameraConfigArea.Professional))
+            if (area is not (CameraConfigArea.All or CameraConfigArea.Professional or CameraConfigArea.RedCurve))
                 check(reset.Professional.RedCurve == curve && reset.Professional.Contrast == 27,
                     "regional reset preserves professional curves and contrast: " + area);
         }
         check(config.Reset(CameraConfigArea.All).Normalize()==new CameraUserPreferences().Normalize(),"full reset restores canonical defaults");
+        var hslReset=config.Reset(CameraConfigArea.Hsl);
+        check(!hslReset.Professional.HasHsl&&hslReset.Professional.Temperature==7200&&hslReset.Professional.RedCurve==curve
+            &&hslReset.Professional.Enabled&&hslReset.ReShade==config.ReShade,"HSL defaults preserve independent exposure, curves and activation");
+        var curves=config with{Professional=config.Professional with{MasterCurve=curve,GreenCurve=curve,BlueCurve=curve}};
+        foreach(var area in new[]{CameraConfigArea.MasterCurve,CameraConfigArea.RedCurve,CameraConfigArea.GreenCurve,CameraConfigArea.BlueCurve}){
+            var reset=curves.Reset(area).Professional;
+            var values=new[]{reset.MasterCurve,reset.RedCurve,reset.GreenCurve,reset.BlueCurve};
+            int index=(int)area-(int)CameraConfigArea.MasterCurve;
+            check(values[index].IsIdentity&&values.Where((_,i)=>i!=index).All(c=>c==curve)&&reset.HueDegrees==-70&&reset.Enabled,
+                "resetting a curve affects only its selected channel: "+area);
+        }
         check(config.Reset(CameraConfigArea.Professional).Filter==CameraFilter.Sketch
             &&config.Reset(CameraConfigArea.Display).Quality.RenderPercent==150
             &&config.Reset(CameraConfigArea.Motion).GameFps==165,

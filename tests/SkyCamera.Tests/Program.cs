@@ -23,6 +23,9 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==3&&args[0]=="--compatibility-live-check") return CameraCompatibilityChecks.VerifyProcess(int.Parse(args[1]),args[2]);
+        if(args.Length==3&&args[0]=="--player-uid-observe") return CameraPlayerUidLiveCheck.Run(int.Parse(args[1]),args[2]);
+        if(args.Length==1&&args[0]=="--player-uid-check") { CameraPlayerUidChecks.Run(Check); CameraActorChecks.Run(Check); Console.WriteLine($"{_checks} player UID checks passed"); return 0; }
         if(args.Length==3&&args[0]=="--skating-live") return CameraSkatingLiveCheck.Run(int.Parse(args[1]),args[2]);
         if(args.Length==3&&args[0]=="--skating-root-live") return CameraSkatingLiveCheck.Run(int.Parse(args[1]),args[2],observePlacement:true);
         if(args.Length==1&&args[0]=="--skating-check") { CameraSkatingChecks.Run(Check); Console.WriteLine($"{_checks} skating checks passed"); return 0; }
@@ -80,6 +83,7 @@ internal static partial class Program
             CameraSubjectOutlineChecks.Run(Check,Output);
             CameraFocusTargetReadbackChecks.Run(Check);
             CameraPlayerTrackingChecks.Run(Check);
+            CameraPlayerUidChecks.Run(Check); CameraActorChecks.Run(Check);
             SpatialInterpolationChecks();
             Directory.CreateDirectory(Output); CameraAllocationChecks.Run(Check); Calibration(); ProcessCatalog(); CameraNativeChecks.Run(Check); CameraMotionChecks.Run(Check); CameraDroneChecks.Run(Check); CameraDroneOwnershipChecks.Run(Check); CameraDroneDetachChecks.Run(Check); CameraDronePoseChecks.Run(Check); CameraAspectChecks.Run(Check); CameraSceneChecks.Run(Check); CameraSceneCapacityChecks.Run(Check); CameraFilterChecks.Run(Check); CameraProfessionalChecks.Run(Check); CameraCurveQualityChecks.Run(Check); CameraHslChecks.Run(Check); CameraRecordingChecks.Run(Check);
             CameraRuntimeDiagnosticsChecks.Run(Check, Output);
@@ -90,6 +94,7 @@ internal static partial class Program
             CameraRouteMarkerChecks.Run(Check);
             CameraShotChecks.Run(Check);
             CameraRouteChecks.Run(Check);
+            CameraEditHistoryChecks.Run(Check);
             CameraRouteLibraryChecks.Run(Check); CameraRouteScriptChecks.Run(Check,Output);
             CameraV087Checks.Run(Check,Output);
             CameraRotationChecks.Run(Check);
@@ -105,7 +110,7 @@ internal static partial class Program
             app.Startup += async (_, _) =>
             {
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-                try { if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
+                try { if (args.Contains("--actors-ui-check")) await ActorsUi(); else if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-history-ui-check")) await RouteHistoryUi(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--image-tools-ui-check")) await Ui(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await ActorsUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RouteHistoryUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
                 finally { app.Shutdown(); }
             };
             app.Run(); if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
@@ -282,6 +287,18 @@ internal static partial class Program
             "game FPS controls are moved out of the camera page");
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(250);
         var display = (await VisiblePage<DisplayPage>(window));
+        var dlss5 = (FeatureStateButton)display.FindName("Dlss5Switch");
+        Check(dlss5.IsChecked == false && !dlss5.IsActive && !dlss5.IsEnabled, "experimental DLSS5 starts off without claiming neural rendering is active");
+        var dlssWarning = (TextBlock)display.FindName("Dlss5Warning");
+        var dlssColor = ((SolidColorBrush)dlssWarning.Foreground).Color;
+        Check(dlssColor.R > 200 && dlssColor.G < 100 && dlssWarning.Text.Contains("不稳定") && dlssWarning.Text.Contains("大量 GPU"),
+            "DLSS5 displays red instability and high GPU resource warning");
+        Check(!((Button)display.FindName("Dlss5LaunchButton")).IsEnabled && !((Button)display.FindName("Dlss5RemoveButton")).IsEnabled,
+            "DLSS5 launch and uninstall require a verified managed deployment");
+        Check(((TextBox)display.FindName("Dlss5GamePath")).IsReadOnly && display.FindName("Dlss5InspectButton") != null,
+            "DLSS5 exposes explicit path selection and read-only detection");
+        await CheckDlss5DeploymentGuide(display);
+        display.InspectReShadeDependencies = () => Task.FromResult(new Sky.Camera.ReShade.ReShadeDependencies(Array.Empty<string>(), true, "fixture dependencies installed"));
         var recording = (FeatureStateButton)display.FindName("RecordingSwitch");
         var recordingFps = (ComboBox)display.FindName("RecordingFpsPicker");
         Check(recording.Content.ToString()=="内录优化" && !recording.IsEnabled && recordingFps.Items.Count==7,
@@ -289,9 +306,10 @@ internal static partial class Program
         var gameFpsSwitch = (FeatureStateButton)display.FindName("GameFpsSwitch");
         var gameFps = (ComboBox)display.FindName("GameFpsPicker");
         var photoSceneSwitch = (FeatureStateButton)display.FindName("PhotoSceneSwitch");
-        var photoSceneResolution = (ComboBox)display.FindName("PhotoSceneResolutionPicker");
-        Check(!photoSceneSwitch.IsEnabled && photoSceneSwitch.IsChecked==false && !photoSceneResolution.IsEnabled,
-            "photography scene quality starts off and requires the selected account's injection");
+        var reShadePresets = (ComboBox)display.FindName("ReShadePresetPicker");
+        Check(!photoSceneSwitch.IsEnabled && photoSceneSwitch.IsChecked==false && reShadePresets.Items.Count == 3
+            && photoSceneSwitch.Content.ToString() == "ReShade画质调优",
+            "ReShade replaces native scene quality with three presets and defaults off until an account is selected");
         Check(new[] { "PhotoSceneTile", "GameFpsTile", "RecordingTile" }.Select(name => (Border)display.FindName(name))
             .All(tile => tile.ActualWidth == 100 && tile.ActualHeight == 70),
             "display features share the complete 100 by 70 tile size including configuration strips");
@@ -329,14 +347,14 @@ internal static partial class Program
             && strength.Value==65 && !strength.IsEnabled && strength.Minimum==0 && strength.Maximum==100,
             "filter tab defaults to no filter with a gated 0 to 100 percent slider");
         var qualitySwitch=(FeatureStateButton)filters.FindName("PhotoQualitySwitch");
-        var detailSlider=(Slider)filters.FindName("DetailSlider");
-        var photoResolution=(ComboBox)filters.FindName("PhotoResolutionPicker");
+        var repairStrength=(Slider)filters.FindName("RepairStrengthSlider");
+        var repairTiles=(ComboBox)filters.FindName("RepairTilePicker");
         var channelPicker=(ComboBox)filters.FindName("CurveChannelPicker");
         var curveEditor=(ToneCurveEditor)filters.FindName("CurveEditor");
-        Check(!qualitySwitch.IsEnabled && qualitySwitch.IsChecked==false && !detailSlider.IsEnabled && detailSlider.Value==35,
-            "photo quality starts independently off and requires injection");
-        Check(!photoResolution.IsEnabled && photoResolution.Items.Count==3 && photoResolution.SelectedIndex==2,
-            "photo resolution defaults to 2x but remains disabled until injection and photo quality are enabled");
+        Check(!qualitySwitch.IsEnabled && qualitySwitch.IsChecked==false && repairStrength.Minimum == 0 && repairStrength.Maximum == 1
+            && repairStrength.Value == .65, "AI photo repair starts off with configurable 0 to 1 strength");
+        Check(repairTiles.Items.Count == 3 && (int)repairTiles.SelectedItem == 256,
+            "AI photo repair defaults to 256 pixel tiles with selectable 128 and 512 sizes");
         var proSwitch = (Wpf.Ui.Controls.ToggleSwitch)filters.FindName("ProfessionalSwitch");
         var proControls = (StackPanel)filters.FindName("ProfessionalControls");
         var temperature = (Slider)filters.FindName("TemperatureSlider");
@@ -412,7 +430,7 @@ internal static partial class Program
         Check(filterPicker.IsEnabled && filterPicker.SelectedIndex==0 && !strength.IsEnabled && first.Filter==CameraFilter.None,
             "injection unlocks filter choice without enabling an effect");
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(250);
-        Check(qualitySwitch.IsEnabled && !detailSlider.IsEnabled && !first.Quality.Enabled,"injection unlocks photo quality without changing existing pictures");
+        Check(qualitySwitch.IsEnabled && repairStrength.IsEnabled && !first.Quality.Enabled,"AI photo repair is available without modifying native render settings");
         ClickFeature(aspectSwitch); await Wait(()=>first.Aspect==CameraAspect.Square);
         aspect.SelectedIndex=4; await Wait(()=>first.Aspect==CameraAspect.SixteenNine);
         ClickFeature(aspectSwitch); await Wait(()=>first.Aspect==CameraAspect.Native);
@@ -440,32 +458,53 @@ internal static partial class Program
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(80);
         Check(!filterPopup.IsOpen, "leaving filter page closes configuration without touching feature state");
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(80);
-        qualitySwitch.IsChecked=true; await Wait(()=>first.Quality.Enabled);
-        foreach(int index in new[]{0,1,2})
-        {photoResolution.SelectedIndex=index;await Wait(()=>first.Quality.RenderPercent==CameraPhotoQuality.RenderPercents[index]);}
-        Check(photoResolution.IsEnabled && first.Quality.RenderPercent==200,"all photo resolution options reach the account controller independently of detail strength");
-        foreach(int detail in new[]{0,35,70,100}) {detailSlider.Value=detail;await Wait(()=>first.Quality.Detail==detail);}
-        Check(!first.Professional.Enabled && first.Filter==CameraFilter.None && !first.RecordingEnabled,"photo quality operates without professional mode, filter or recording");
-        qualitySwitch.IsChecked=false; await Wait(()=>!first.Quality.Enabled);
-        Check(detailSlider.Value==100 && !detailSlider.IsEnabled,"quality disable keeps preferred detail strength");
-        Check(!photoResolution.IsEnabled && photoResolution.SelectedIndex==2,"photo quality off gates resolution without losing its selected scale");
-        qualitySwitch.IsChecked=true;detailSlider.Value=50; await Wait(()=>first.Quality.Enabled && first.Quality.Detail==50);
+        var firstRepair = camera.ImageRepair;
+        string repairDirectory = Path.Combine(Output,"ai-watch-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(repairDirectory);
+        await firstRepair.SetEnabledAsync(true,repairDirectory); await Wait(()=>qualitySwitch.IsChecked==true);
+        foreach(int size in new[]{128,256,512})
+        {repairTiles.SelectedItem=size;await Wait(()=>firstRepair.TileSize==size);}
+        Check(repairTiles.IsEnabled && firstRepair.TileSize==512,"AI tile selector updates the account image module");
+        foreach(double amount in new[]{0,.35,.7,1}) {repairStrength.Value=amount;await Wait(()=>firstRepair.Strength==amount);}
+        Check(!first.Quality.Enabled && !first.Professional.Enabled && first.Filter==CameraFilter.None && !first.RecordingEnabled,"AI repair does not enable native photo quality, grading, filter or recording");
+        qualitySwitch.IsChecked=false; await Wait(()=>!firstRepair.Enabled);
+        Check(repairStrength.Value==1 && repairStrength.IsEnabled,"disabling automatic repair keeps manual repair parameters available");
+        Check(repairTiles.IsEnabled && (int)repairTiles.SelectedItem==512,"AI repair retains its tile size while off");
+        await firstRepair.SetEnabledAsync(true,repairDirectory);repairStrength.Value=.5; await Wait(()=>firstRepair.Enabled && firstRepair.Strength==.5);
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(200);
-        ClickFeature(photoSceneSwitch);await Wait(()=>first.Quality.SceneResolution);
-        Check(photoSceneSwitch.IsActive && Contrast(photoSceneSwitch) >= 4.5,
-            "photo scene button click enables the shared setting with readable active color");
+        int installPrompts=0,installCalls=0;
+        display.InspectReShadeDependencies = () => Task.FromResult(new Sky.Camera.ReShade.ReShadeDependencies(new[]{"fixture missing runtime"},false,"fixture missing runtime"));
+        display.ConfirmReShadeInstall = _=>{installPrompts++;return false;};
+        display.InstallReShadeDependencies = ()=>{installCalls++;return Task.FromResult("fixture installation complete; restart required");};
+        ClickFeature(photoSceneSwitch);await Wait(()=>!camera.ReShadeSettings.Enabled && photoSceneSwitch.IsEnabled);
+        Check(installPrompts==1 && installCalls==0,"enabling with missing dependencies prompts and declining keeps the feature off without downloading");
+        display.ConfirmReShadeInstall = _=>{installPrompts++;return true;};
+        ClickFeature(photoSceneSwitch);await Wait(()=>installCalls==1 && photoSceneSwitch.IsEnabled);
+        Check(installPrompts==2 && !photoSceneSwitch.IsActive,"accepting install starts exactly one installation and waits for actual game acknowledgement before green state");
+        ClickFeature(photoSceneSwitch);await Wait(()=>!camera.ReShadeSettings.Enabled);
+        display.InspectReShadeDependencies = () => Task.FromResult(new Sky.Camera.ReShade.ReShadeDependencies(Array.Empty<string>(),true,"fixture ready"));
+        ClickFeature(photoSceneSwitch);await Wait(()=>camera.ReShadeSettings.Enabled);
+        Check(photoSceneSwitch.IsChecked==true && !photoSceneSwitch.IsActive && photoSceneSwitch.HasError && photoSceneSwitch.Background is SolidColorBrush awaitingBrush && awaitingBrush.Color==Color.FromRgb(0xE5,0xE7,0xEB),
+            "ReShade requested state awaits addon confirmation before active indication");
+        Check(((TextBlock)display.FindName("ReShadeSummary")).Text.Length > 0 && ((Button)display.FindName("ReShadeDeployButton")).IsEnabled,
+            "ReShade dependency status and deployment action remain visible outside parameter popup");
+        Check(ReferenceEquals(((StackPanel)filters.FindName("RepairResultPanel")).DataContext,firstRepair),
+            "AI result path and open-result actions stay bound to the selected account outside parameter popup");
         photoSceneOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(80);
         Render(window,"display-photo-enabled-light");
         Render((FrameworkElement)display.FindName("DisplayOptionsCard"),"display-photo-menu-light");
-        photoSceneResolution.SelectedIndex=1;await Wait(()=>first.Quality.RenderPercent==150);
-        Check(photoResolution.SelectedIndex==1 && first.Quality.Detail==50 && !second.Quality.Enabled,
-            "display scene precision shares photo scale across cached pages and remains account isolated");
-        photoResolution.SelectedIndex=2;await Wait(()=>first.Quality.RenderPercent==200);
-        Check(photoSceneResolution.SelectedIndex==2 && photoSceneResolution.IsEnabled,
-            "filter-page photo scale updates the display-page scene scale");
-        ClickFeature(photoSceneSwitch);await Wait(()=>!first.Quality.SceneResolution);
-        Check(first.Quality.Enabled && first.Quality.Detail==50 && !photoSceneResolution.IsEnabled,
-            "disabling full scene sampling retains independent photo quality and preferred scale");
+        var reShadeCapture=(CheckBox)display.FindName("ReShadeCapture");
+        Check(reShadeCapture.IsChecked==true,"ReShade capture preference defaults on independently of master switch");
+        reShadeCapture.IsChecked=false;await Wait(()=>!camera.ReShadeSettings.ApplyToCapture);
+        reShadePresets.SelectedIndex=1;await Wait(()=>camera.ReShadeSettings.PresetIndex==1);
+        Check(!camera.ReShadeSettings.ApplyToCapture&&reShadeCapture.IsChecked==false,"preset change preserves capture preference");
+        var reShadeSharpen=(Slider)display.FindName("ReShadeSharpen");
+        reShadeSharpen.Value=.6;await Wait(()=>Math.Abs(camera.ReShadeSettings.Sharpen-.6)<.001);
+        Check(firstRepair.Strength==.5 && firstRepair.TileSize==512 && !first.Quality.SceneResolution,
+            "ReShade preset and sliders leave AI repair and native resolution independent");
+        ClickFeature(photoSceneSwitch);await Wait(()=>!camera.ReShadeSettings.Enabled);
+        Check(firstRepair.Enabled && camera.ReShadeSettings.PresetIndex==1 && reShadePresets.IsEnabled,
+            "ReShade off retains preset editing and automatic image repair");
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(150);
         Check(proSwitch.IsEnabled && !proControls.IsEnabled && !first.Professional.Enabled, "injection unlocks professional feature without enabling it");
         proSwitch.IsChecked = true; await Wait(()=>first.Professional.Enabled);
@@ -521,7 +560,7 @@ internal static partial class Program
         ((StackPanel)filters.FindName("HslControls")).BringIntoView(); await Task.Delay(100); Render(window, "hsl-light");
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window, "hsl-dark");
         ThemeSettings.Set(ThemeChoice.Light);
-        ((Button)filters.FindName("HslReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        camera.SetProfessional(camera.Professional with{HueDegrees=0,HslSaturation=0,HslLightness=0});
         await Wait(() => !first.Professional.HasHsl);
         Check(hue.Value == 0 && hslSaturation.Value == 0 && hslLightness.Value == 0 && first.Professional.Temperature == 8200 && contrast.Value == 30,
             "HSL reset preserves other professional parameters");
@@ -625,7 +664,7 @@ internal static partial class Program
         Check(!proControls.IsEnabled && temperature.Value==8200 && hue.Value == -35 && hslSaturation.Value == 25 && hslLightness.Value == 10,
             "professional disable retains exposure and HSL preferences");
         proSwitch.IsChecked=true; await Wait(()=>first.Professional==savedProfessional);
-        ((Button)filters.FindName("ProfessionalReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        camera.SetProfessional(CameraProfessional.Default with{Enabled=true,Guides=camera.Professional.Guides});
         await Wait(()=>first.Professional==CameraProfessional.Default with { Enabled=true, Guides=CameraGuides.Thirds });
         Check(temperature.Value==6500 && exposure.Value==0 && guides.SelectedIndex==1 && !first.Professional.HasCurves
             && hue.Value == 0 && hslSaturation.Value == 0 && hslLightness.Value == 0 && contrast.Value == 0,
@@ -857,7 +896,8 @@ internal static partial class Program
             "new account has its own game FPS disabled with default target");
         Check(filterPicker.SelectedIndex==0 && !filterPicker.IsEnabled && !strength.IsEnabled && strength.Value==65,
             "new accounts have independent no-filter and default-strength settings");
-        Check(qualitySwitch.IsChecked==false && !qualitySwitch.IsEnabled && first.Quality.Enabled && first.Quality.Detail==50,"photo quality remains bound to hidden account and defaults off for new accounts");
+        Check(qualitySwitch.IsChecked==false && qualitySwitch.IsEnabled && firstRepair.Enabled && firstRepair.Strength==.5,"AI watcher remains bound to hidden account and defaults off for new accounts");
+        Check(!camera.ReShadeSettings.Enabled && camera.ReShadeSettings.PresetIndex==0,"new account ReShade starts off with independent preset");
         Check(proSwitch.IsChecked==false && !proSwitch.IsEnabled && temperature.Value==6500 && first.Professional==savedProfessional
             && hue.Value == 0 && hslSaturation.Value == 0 && hslLightness.Value == 0,
             "professional settings remain active for hidden account while a new account shows neutral HSL");
@@ -908,7 +948,8 @@ internal static partial class Program
         Check(filterPicker.SelectedIndex==1 && strength.Value==83 && first.Filter==CameraFilter.OldMovie
             && second.Filter==CameraFilter.None,"filter and strength survive account switching without leaking to another account");
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(250);
-        Check(qualitySwitch.IsChecked==true && detailSlider.Value==50 && !second.Quality.Enabled,"quality request and detail survive account switching independently");
+        Check(qualitySwitch.IsChecked==true && repairStrength.Value==.5 && !second.Quality.Enabled,"AI watcher and repair strength survive account switching independently");
+        Check(camera.ReShadeSettings.PresetIndex==1 && Math.Abs(camera.ReShadeSettings.Sharpen-.6)<.001,"ReShade preset and parameters survive account switching");
         Check(proSwitch.IsChecked==true && temperature.Value==8200 && first.Professional==savedProfessional && !second.Professional.Enabled
             && hue.Value == -35 && hslSaturation.Value == 25 && hslLightness.Value == 10,
             "professional settings and HSL controls survive navigation and remain isolated per account");
@@ -960,7 +1001,7 @@ internal static partial class Program
             "failed restoration retains and gates marker visibility preference for cleanup retry");
         Check(filterPicker.SelectedIndex==1 && strength.Value==83 && !filterPicker.IsEnabled,
             "failed restoration retains filter request and disables further changes");
-        Check(qualitySwitch.IsChecked==true && !qualitySwitch.IsEnabled && camera.PhotoQuality.Detail==50,"failed restoration retains photo-quality configuration for retry");
+        Check(qualitySwitch.IsChecked==true && qualitySwitch.IsEnabled && firstRepair.Strength==.5,"native restoration failure retains independent AI watcher and parameters");
         Check(proSwitch.IsChecked==true && !proSwitch.IsEnabled && camera.Professional==savedProfessional, "failed restoration retains professional snapshot for retry");
         first.FailRestore = false; toggle.IsChecked = false;
         await Wait(() => first.Disposed && leases[0].Disposed);
@@ -991,7 +1032,7 @@ internal static partial class Program
             "successful close resets independent game FPS while retaining target preference");
         Check(filterPicker.SelectedIndex==0 && !strength.IsEnabled && strength.Value==83 && first.Filter==CameraFilter.None,
             "successful close clears filter while preserving account strength preference");
-        Check(qualitySwitch.IsChecked==false && !detailSlider.IsEnabled && camera.PhotoQuality==CameraPhotoQuality.Default,"successful restoration resets photo quality");
+        Check(qualitySwitch.IsChecked==true && repairStrength.IsEnabled && firstRepair.Enabled && camera.PhotoQuality==CameraPhotoQuality.Default,"closing native injection preserves independent AI watcher");
         Check(proSwitch.IsChecked==false && !proControls.IsEnabled && camera.Professional==CameraProfessional.Default, "successful restoration resets professional settings");
         camera.Select(other); ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window, "camera-dark");
         second.FailRestore = true; window.Close();

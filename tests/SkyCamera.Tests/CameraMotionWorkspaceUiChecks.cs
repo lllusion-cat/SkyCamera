@@ -66,7 +66,7 @@ internal static partial class Program
         Layout(); Render(window, "motion-workspace-light");
         double initialListHeight=Find("RouteList").ActualHeight;
         double originalWidth=window.Width,originalHeight=window.Height;
-        window.Width=1440;window.Height=1000;await Task.Delay(100);Layout();
+        window.Width=1920;window.Height=1000;await Task.Delay(100);Layout();
         Check(Find("RouteList").ActualHeight>initialListHeight+150,"enlarging the window expands the usable keyframe list");
         ((RadioButton)Find("KeyframePageButton")).IsChecked=true;window.UpdateLayout();Render(window,"route-footer-enlarged-light");
         var actionNames=new[]{"Record","Enter","Up","Down","Duplicate","Delete","Play","Pause","Stop"};
@@ -75,9 +75,13 @@ internal static partial class Program
             &&System.Windows.Automation.AutomationProperties.GetName(b)==b.ToolTip.ToString()
             &&ToolTipService.GetShowOnDisabled(b)),"all nine route actions expose icons and named hover hints even when disabled");
         var actionPanel=(WrapPanel)Find("RouteActionIcons");
-        Check(actionPanel.Children.Count==9&&actionNames.All(key=>actionPanel.Children.Contains(Find("Route"+key+"Button")))
+        Check(actionPanel.Children.Count==11&&actionNames.All(key=>actionPanel.Children.Contains(Find("Route"+key+"Button")))
             &&actionNames.Select(key=>Find("Route"+key+"Button").TranslatePoint(new Point(),actionPanel).Y).Distinct().Count()==1,
-            "widening the window puts all nine route icons in one responsive row");
+            "widening the window keeps route icons in one responsive toolbar");
+        Check(new[]{"Undo","Redo"}.All(key=>Find("Route"+key+"Button") is Button b&&b.Content is Wpf.Ui.Controls.SymbolIcon
+            &&actionPanel.Children.Contains(b)&&ToolTipService.GetShowOnDisabled(b)
+            &&System.Windows.Automation.AutomationProperties.GetName(b).Length>0),
+            "undo and redo move into the existing action toolbar with icons and accessible hints");
         Check(Find("RouteImportButton")==null&&actionPanel.Children.Contains(Find("RouteRecordButton"))
             &&((Button)Find("RouteRecordButton")).ToolTip.ToString()=="记录当前关键帧"
             &&((Wpf.Ui.Controls.SymbolIcon)((Button)Find("RouteRecordButton")).Content).Symbol==Wpf.Ui.Controls.SymbolRegular.Add24,

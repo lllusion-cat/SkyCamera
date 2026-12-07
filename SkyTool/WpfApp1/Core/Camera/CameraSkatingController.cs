@@ -29,6 +29,11 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
     internal const int HeadingEnabled = 1264, HeadingReady = 1268, HeadingX = 1272, HeadingZ = 1276, HeadingFrame = 1280;
     internal const int UprightEnabled = 1284, UprightFrame = 1288, UprightApplied = 1292;
     internal const int MotionVector = 0x1B33870;
+    internal static readonly (long Rva, string Hex)[] DependencyAnchors = {
+        (MotionVector, "554157415641545657534881EC80000000"),
+        (0xCA44BC, "89F84881C4480900005B5F5E415C415D415E415F5DC3"),
+        (0xCB1A62, "C5F828B5C00000004881C4580100005B5F5E415C415D415E")
+    };
     private const int Command = CameraDronePoseController.CommandSite;
     // Only local locomotion call sites: the shared command entry remains owned
     // by drone pose repair and also accepts explicit user emote/cancel requests.
@@ -306,6 +311,7 @@ internal sealed class CameraSkatingController(ActivityMemory memory)
     {
         if (_cave != 0) throw new InvalidOperationException("动作优化尚未恢复，请先关闭注入后重试。");
         foreach (var site in Sites) Require(site.Rva, site.Original);
+        foreach (var (rva, hex) in DependencyAnchors) Require(rva, Convert.FromHexString(hex));
         _cave = memory.AllocateNear(memory.ModuleBase + Sites[0].Rva, CodeBytes);
         memory.Write(Data, new byte[4096]);
         if (Sites.Length * SlotBytes > CodeBytes) throw new InvalidDataException("动作优化挂钩超出执行页。");

@@ -26,6 +26,7 @@ internal sealed record CameraPlayerTrackRequest(CameraPlayerTrackOwner Owner = C
     ScenePlayerEntry Player = null, float Height = 1.2f, bool Soft = false);
 internal sealed record CameraPlayerRow(ScenePlayerEntry Entry, string Name)
 {
+    public bool Starred {get;init;}
     public string Display => $"{Name} · {Entry.Distance:0.0} m";
 }
 internal interface ICameraPlayerTrackingController
@@ -49,14 +50,14 @@ internal sealed class CameraPlayerTrackingSession
     internal CameraPlayerTrackChoice Choice(CameraPlayerTrackOwner owner) => owner == CameraPlayerTrackOwner.Route ? Route : Motion;
     internal void Clear()
     { Rows=Array.Empty<CameraPlayerRow>(); Motion=new(); Route=new(); Owner=CameraPlayerTrackOwner.None; _scene=null; }
-    internal void Apply(ScenePlayerSnapshot snapshot)
+    internal void Apply(ScenePlayerSnapshot snapshot,CameraPlayerRow[] actors=null)
     {
         if (!snapshot.Available) { Clear(); return; }
         string scene=$"{snapshot.ProcessId}:{snapshot.MapKey}:{snapshot.Players.FirstOrDefault()?.Target?.Context}:{snapshot.Players.FirstOrDefault()?.Target?.Manager}";
         if (_scene!=scene) Clear();
         _scene=scene;
         var names=Rows.ToDictionary(r=>r.Entry.SessionIdentity,r=>r.Name,StringComparer.Ordinal);
-        Rows=snapshot.Players.Select(p=>new CameraPlayerRow(p,names.GetValueOrDefault(p.SessionIdentity,p.DisplayName))).ToArray();
+        Rows=actors??snapshot.Players.Select(p=>new CameraPlayerRow(p,names.GetValueOrDefault(p.SessionIdentity,p.DisplayName))).ToArray();
         if (!Rows.Any(r=>r.Entry.SessionIdentity==Motion.Identity)) Motion=Motion with { Identity=null };
         if (!Rows.Any(r=>r.Entry.SessionIdentity==Route.Identity)) Route=Route with { Identity=null };
         if (Owner!=CameraPlayerTrackOwner.None && Choice(Owner).Identity==null) Owner=CameraPlayerTrackOwner.None;
@@ -87,6 +88,7 @@ internal sealed class CameraPlayerTrackingSession
         name=(name??"").Trim();if(name.Length is <1 or >40)throw new InvalidDataException("临时名称需为 1～40 个字符。");
         Rows=Rows.Select(r=>r.Entry.SessionIdentity==identity?r with{Name=name}:r).ToArray();
     }
+    internal void UseActorRows(CameraPlayerRow[] rows)=>Rows=rows;
     internal CameraPlayerTrackRequest Request => Owner==CameraPlayerTrackOwner.None ? new() : new(Owner,
         Rows.FirstOrDefault(r=>r.Entry.SessionIdentity==Choice(Owner).Identity)?.Entry,Choice(Owner).Height,Choice(Owner).Soft);
 }

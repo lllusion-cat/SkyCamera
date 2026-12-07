@@ -30,7 +30,7 @@ public partial class CameraSettingsPage
     private void OpenConfigClicked(object sender, RoutedEventArgs e)
     {
         try { string folder = Path.GetDirectoryName(_camera.ConfigPath)!; Directory.CreateDirectory(folder); OpenFolder(folder); }
-        catch (Exception ex) { ConfigNoticeText.Text = "无法打开 Config：" + ex.Message; }
+        catch (Exception ex) { ConfigNoticeText.Text = "无法打开用户配置目录：" + ex.Message; }
     }
     private void GuideClicked(object sender, RoutedEventArgs e) => ShowGuide();
     private void ResetConfigClicked(object sender, RoutedEventArgs e)

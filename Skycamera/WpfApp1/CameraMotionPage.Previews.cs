@@ -11,18 +11,22 @@ public partial class CameraMotionPage
     private string? _manualTargetScope;
     private void MotionPageChanged(object sender,RoutedEventArgs e)
     {
-        if(RouteWorkspace==null||ManualWorkspace==null)return;
+        if(RouteWorkspace==null||ManualWorkspace==null||ActorsWorkspace==null)return;
         bool manual=ManualPageButton.IsChecked==true;
+        bool actors=ActorsPageButton.IsChecked==true;
         MotionOptionsPopup.IsOpen=false;
-        RoutePreview.CancelInteraction();ManualPreview.CancelInteraction();
-        RouteWorkspace.Visibility=manual?Visibility.Collapsed:Visibility.Visible;
+        RoutePreview.CancelInteraction();ManualPreview.CancelInteraction();ActorsPanel.CancelInteraction();
+        RouteWorkspace.Visibility=manual||actors?Visibility.Collapsed:Visibility.Visible;
         ManualWorkspace.Visibility=manual?Visibility.Visible:Visibility.Collapsed;
+        ActorsWorkspace.Visibility=actors?Visibility.Visible:Visibility.Collapsed;
         _session.SetManualPreviewVisible(IsVisible&&manual);
+        _session.SetActorsPreviewVisible(IsVisible&&actors);
         UpdateMotionLayout();
     }
     private void RefreshPreviews()
     {
         var state=_session.SpatialPreview;
+        ActorsPanel.Refresh();
         RouteShowPlayers.IsChecked=state.Route;ManualShowPlayers.IsChecked=state.Manual;
         var visuals=_session.RouteVisualSettings;
         ShowWorldRoute.IsChecked=visuals.Path;ShowWorldCameras.IsChecked=visuals.Cameras;
@@ -30,8 +34,8 @@ public partial class CameraMotionPage
         // Keep the choice available before injection so it can start sampling
         // automatically when this account connects.
         RouteShowPlayers.IsEnabled=ManualShowPlayers.IsEnabled=_session.CurrentTarget!=null;
-        RoutePreview.UpdateSpatial(state.Scope,state.Route?state.Rows:[],null);
-        ManualPreview.UpdateSpatial(state.Scope,state.Manual?state.Rows:[],state.Pose);
+        RoutePreview.UpdateSpatial(state.Scope,state.Route?state.Rows:[],null,_session.ScenePlayerRows);
+        ManualPreview.UpdateSpatial(state.Scope,state.Manual?state.ManualRows:[],state.Pose);
         var manualVisuals=_session.ManualVisualSettings;
         ManualShowWorldRoute.IsChecked=manualVisuals.Path;ManualShowWorldCameras.IsChecked=manualVisuals.Cameras;
         ManualShowWorldRoute.IsEnabled=ManualShowWorldCameras.IsEnabled=_session.CurrentTarget!=null;
@@ -44,6 +48,7 @@ public partial class CameraMotionPage
         ManualPreview.Update(_manualTargetRoute,null,_session.CanEditManualFocus&&!_session.OrbitControls.CanStop,new());
         ManualPreviewNotice.Text=state.Notice+(target==null?"":" · 橙点：固定目标，左键拖动；Esc 取消");
         _session.SetManualPreviewVisible(IsVisible&&ManualPageButton.IsChecked==true);
+        _session.SetActorsPreviewVisible(IsVisible&&ActorsPageButton.IsChecked==true);
     }
     private void PreviewPlayersChanged(object sender,RoutedEventArgs e)
     {

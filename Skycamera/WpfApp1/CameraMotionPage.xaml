@@ -82,10 +82,12 @@
   <StackPanel Margin="0,0,0,12"><TextBlock Text="运镜系统" FontSize="26" FontWeight="SemiBold"/>
    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
     <RadioButton x:Name="KeyframePageButton" GroupName="MotionPage" Content="关键帧运镜系统" IsChecked="True" Checked="MotionPageChanged" Margin="0,0,24,0"/>
-    <RadioButton x:Name="ManualPageButton" GroupName="MotionPage" Content="手动运镜系统" Checked="MotionPageChanged"/>
+    <RadioButton x:Name="ManualPageButton" GroupName="MotionPage" Content="手动运镜系统" Checked="MotionPageChanged" Margin="0,0,24,0"/>
+    <RadioButton x:Name="ActorsPageButton" GroupName="MotionPage" Content="演员列表" Checked="MotionPageChanged"/>
    </StackPanel>
   </StackPanel>
   <Grid x:Name="MotionBoard" Grid.Row="1">
+   <Grid x:Name="ActorsWorkspace" Visibility="Collapsed"><local:CameraActorsPanel x:Name="ActorsPanel"/></Grid>
    
    <Grid x:Name="RouteWorkspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="172"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*" MinWidth="514"/></Grid.ColumnDefinitions>
@@ -138,6 +140,8 @@
       <Button Style="{StaticResource RouteIconButton}" x:Name="RouteDownButton" Click="RouteDownClicked" ToolTip="下移" AutomationProperties.Name="下移"><ui:SymbolIcon Symbol="ArrowDown24" FontSize="17"/></Button>
       <Button Style="{StaticResource RouteIconButton}" x:Name="RouteDuplicateButton" Click="RouteDuplicateClicked" ToolTip="复制" AutomationProperties.Name="复制"><ui:SymbolIcon Symbol="Copy24" FontSize="17"/></Button>
       <Button Style="{StaticResource RouteIconButton}" x:Name="RouteDeleteButton" Click="RouteDeleteClicked" ToolTip="删除" AutomationProperties.Name="删除"><ui:SymbolIcon Symbol="Delete24" FontSize="17"/></Button>
+      <Button Style="{StaticResource RouteIconButton}" x:Name="RouteUndoButton" Click="RouteUndoClicked" ToolTip="撤销（Ctrl+Z）" AutomationProperties.Name="撤销运镜编辑"><ui:SymbolIcon Symbol="ArrowUndo24" FontSize="17"/></Button>
+      <Button Style="{StaticResource RouteIconButton}" x:Name="RouteRedoButton" Click="RouteRedoClicked" ToolTip="重做（Ctrl+Y / Ctrl+Shift+Z）" AutomationProperties.Name="重做运镜编辑"><ui:SymbolIcon Symbol="ArrowRedo24" FontSize="17"/></Button>
       <Button Style="{StaticResource RouteIconButton}" x:Name="RoutePlayButton" Click="RoutePlayClicked" ToolTip="从第一帧试播" AutomationProperties.Name="从第一帧试播"><ui:SymbolIcon Symbol="Play24" FontSize="17"/></Button>
       <Button Style="{StaticResource RouteIconButton}" x:Name="RoutePauseButton" Click="RoutePauseClicked" ToolTip="暂停" AutomationProperties.Name="暂停"><ui:SymbolIcon x:Name="RoutePauseIcon" Symbol="Pause24" FontSize="17"/></Button>
       <Button Style="{StaticResource RouteIconButton}" x:Name="RouteStopButton" Click="RouteStopClicked" ToolTip="停止并恢复操控" AutomationProperties.Name="停止并恢复操控"><ui:SymbolIcon Symbol="Stop24" FontSize="17"/></Button>
@@ -152,7 +156,6 @@
       <Button Style="{StaticResource MotionActionButton}" x:Name="RouteTrackCopyButton" Content="复制轨迹" Click="RouteTrackCopyClicked"/>
       <Button Style="{StaticResource MotionActionButton}" x:Name="RouteTrackRenameButton" Content="轨迹重命名" Click="RouteTrackRenameClicked"/>
       <Button Style="{StaticResource MotionActionButton}" x:Name="RouteTrackDeleteButton" Content="删除轨迹" Click="RouteTrackDeleteClicked"/>
-      <Button Style="{StaticResource MotionActionButton}" x:Name="RouteTrackUndoButton" Content="撤销删除" Click="RouteTrackUndoClicked"/>
      </WrapPanel>
      <TextBlock Text="每条轨迹独立保存关键帧、镜头参数和固定目标；编辑后自动保存，播放或暂停时请先停止再切换轨迹。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16"/>
         </StackPanel></Expander>
@@ -260,8 +263,7 @@
     </Border>
    <Border x:Name="MotionFeaturesCard" Grid.Column="2" Style="{StaticResource MotionPanel}" Padding="12,14">
     <ScrollViewer x:Name="MotionFeatureScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,8,0">
-     <DockPanel><Button DockPanel.Dock="Right" Content="恢复默认值" Click="ResetMotionClicked"/><TextBlock Text="运镜功能" FontSize="16" FontWeight="SemiBold"/></DockPanel>
-     <TextBlock x:Name="ResetNoticeText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
+     <TextBlock Text="运镜功能" FontSize="16" FontWeight="SemiBold"/>
      <TextBlock Text="点击启停 · 下拉配置" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,5,0,14"/>
      <WrapPanel x:Name="MotionFeatureTiles">
       <Border x:Name="OrbitTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,6,10" VerticalAlignment="Top" Background="{Binding Background, ElementName=OrbitSwitch}" BorderBrush="{Binding BorderBrush, ElementName=OrbitSwitch}">

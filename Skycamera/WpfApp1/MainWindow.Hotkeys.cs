@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -56,11 +56,13 @@ public partial class MainWindow
     }
     private void ToolHotkeyDown(object sender,KeyEventArgs e)
     {
-        if(_closing||!IsEnabled||e.IsRepeat||!IsActive||_settings.IsCapturingHotkey||Keyboard.Modifiers.HasFlag(ModifierKeys.Windows))return;
+        if(_closing||!IsEnabled||!IsActive||_settings.IsCapturingHotkey||Keyboard.Modifiers.HasFlag(ModifierKeys.Windows))return;
+        if(_motion.IsVisible&&_motion.HandleRouteHistoryKey(e))return;
+        if(e.IsRepeat)return;
         // Text entry, list/slider navigation and modal dialogs retain native keys.
         if(Keyboard.FocusedElement is DependencyObject focus)
             for(DependencyObject? item=focus;item!=null;item=LogicalTreeHelper.GetParent(item)??(item is System.Windows.Media.Visual?System.Windows.Media.VisualTreeHelper.GetParent(item):null))
-                if(item is TextBoxBase or ComboBox or Slider or ListBox)return;
+                if(item is TextBoxBase or ComboBox or RangeBase or ToneCurveEditor or ListBox)return;
         Key key=e.Key==Key.System?e.SystemKey:e.Key;
         if(ExecuteHotkey(CameraHotkeyManager.FromKey(key,Keyboard.Modifiers)))e.Handled=true;
     }
@@ -72,11 +74,13 @@ public partial class MainWindow
     private CameraHotkeyAction[] CreateHotkeyActions()
     {
         var actions=new List<CameraHotkeyAction>();
+        bool CanUse(FrameworkElement page,UIElement control)
+            => IsEnabled&&control.IsEnabled&&(page is not CameraMonitorPage||AllowExperimentalMonitor);
         void Button(Page page,string control,string group,string label)
         {
             var button=(Button)page.FindName(control);
             actions.Add(new(control,group,label,()=>{
-                if(!IsEnabled||!button.IsEnabled)return false;
+                if(!CanUse(page,button))return false;
                 button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));return true;
             }));
         }
@@ -84,17 +88,17 @@ public partial class MainWindow
         {
             var toggle=(ToggleButton)page.FindName(control);
             actions.Add(new(control,group,label,()=>{
-                if(!IsEnabled||!toggle.IsEnabled)return false;
+                if(!CanUse(page,toggle))return false;
                 toggle.SetCurrentValue(ToggleButton.IsCheckedProperty,toggle.IsChecked!=true);return true;
             }));
         }
         void Slider(Page page,string control,string group,string label,double step)
         {
-            var slider=(Slider)page.FindName(control);
+            var slider=(RangeBase)page.FindName(control);
             foreach(int sign in new[]{-1,1}){
                 int direction=sign;
                 actions.Add(new(control+(sign>0?".Increase":".Decrease"),group,label+(sign>0?" · 增加":" · 减少"),()=>{
-                    if(!IsEnabled||!slider.IsEnabled)return false;
+                    if(!CanUse(page,slider))return false;
                     slider.SetCurrentValue(RangeBase.ValueProperty,Math.Clamp(slider.Value+direction*step,slider.Minimum,slider.Maximum));return true;
                 }));
             }
@@ -105,14 +109,25 @@ public partial class MainWindow
             foreach(int sign in new[]{-1,1}){
                 int direction=sign;
                 actions.Add(new(control+(sign>0?".Next":".Previous"),group,label+(sign>0?" · 下一项":" · 上一项"),()=>{
-                    if(!IsEnabled||!picker.IsEnabled||picker.Items.Count==0)return false;
+                    if(!CanUse(page,picker)||picker.Items.Count==0)return false;
                     picker.SetCurrentValue(Selector.SelectedIndexProperty,Math.Clamp(picker.SelectedIndex+direction,0,picker.Items.Count-1));return true;
+                }));
+            }
+        }
+        void Number(Page page,string control,string group,string label,double step)
+        {
+            var input=(Wpf.Ui.Controls.NumberBox)page.FindName(control);
+            foreach(int sign in new[]{-1,1}){
+                int direction=sign;
+                actions.Add(new(control+(sign>0?".Increase":".Decrease"),group,label+(sign>0?" · 增加":" · 减少"),()=>{
+                    if(!CanUse(page,input)||input.Value is not double value||!double.IsFinite(value))return false;
+                    input.SetCurrentValue(Wpf.Ui.Controls.NumberBox.ValueProperty,Math.Round(Math.Clamp(value+direction*step,input.Minimum,input.Maximum),3));return true;
                 }));
             }
         }
         const string route="轨迹与关键帧",camera="相机增强",motion="手动运镜",detail="手动运镜子项";
         foreach(var pair in new[]{("RouteEnterButton","进入该机位"),("RouteUpButton","上移"),("RouteDownButton","下移"),
-            ("RouteDuplicateButton","复制关键帧"),("RouteDeleteButton","删除关键帧"),("RoutePlayButton","从第一帧试播"),
+            ("RouteDuplicateButton","复制关键帧"),("RouteDeleteButton","删除关键帧"),("RouteUndoButton","撤销"),("RouteRedoButton","重做"),("RoutePlayButton","从第一帧试播"),
             ("RoutePauseButton","暂停 / 继续"),("RouteStopButton","停止并恢复操控"),
             ("RouteRecordButton","记录当前关键帧")})Button(_motion,pair.Item1,route,pair.Item2);
         foreach(var pair in new[]{("InjectionSwitch","注入相机"),("WideAngleSwitch","超广角"),("DroneDetachSwitch","锁定无人机"),("DronePoseSwitch","无人机姿势修复"),
@@ -121,7 +136,7 @@ public partial class MainWindow
         actions.Add(new("Rotation.Left",camera,"向左旋转（按住）",()=>false,new(33,0),true));
         actions.Add(new("Rotation.Right",camera,"向右旋转（按住）",()=>false,new(34,0),true));
         actions.Add(new("Rotation.Level",camera,"镜头回正",()=>false,new(36,0),true));
-        foreach(var pair in new[]{("PlayersSwitch","人物追踪"),("FocusSwitch","固定点注视"),("MovementSwitch","平滑移动"),
+        foreach(var pair in new[]{("OrbitSwitch","定距环绕"),("PlayersSwitch","人物追踪"),("FocusSwitch","固定点注视"),("MovementSwitch","平滑移动"),
             ("CinematicSwitch","电影转向模式"),("BreathingSwitch","呼吸感晃动"),("SmoothZoomSwitch","鼠标平滑变焦")})Toggle(_motion,pair.Item1,motion,pair.Item2);
         Toggle(_motion,"FocusHighlightSwitch",detail,"目标点高亮");Toggle(_motion,"FocusSeeThroughSwitch",detail,"标记透视");
         Button(_motion,"FocusRetargetButton",detail,"重新定点");
@@ -139,6 +154,43 @@ public partial class MainWindow
         var height=(Slider)players.FindName("HeightSlider");
         foreach(int sign in new[]{-1,1}){int direction=sign;actions.Add(new("MotionPlayers.Height"+(sign>0?".Increase":".Decrease"),detail,"人物注视高度"+(sign>0?" · 增加":" · 减少"),()=>{
             if(!IsEnabled||!height.IsEnabled)return false;height.Value=Math.Clamp(Math.Round(height.Value+direction*.05,2),height.Minimum,height.Maximum);return true;}));}
+        // Reuse cached page controls so shortcuts retain their original validation,
+        // account ownership and disabled-parent behavior even when menus are closed.
+        foreach(var pair in new[]{("SkatingSwitch","滑冰背手"),("HeadingSwitch","滑冰背手 · 定向"),("UprightSwitch","滑冰背手 · 禁止倾斜")})
+            Toggle(_actions,pair.Item1,"动作优化",pair.Item2);
+        foreach(var pair in new[]{("AspectSwitch","拍摄比例"),("FilterSwitch","拍摄滤镜"),("PhotoQualitySwitch","AI照片修复"),("GuidesSwitch","构图线"),("ProfessionalSwitch","专业调色")})
+            Toggle(_filters,pair.Item1,"相机滤镜",pair.Item2);
+        foreach(var pair in new[]{("AspectPicker","拍摄比例"),("FilterPicker","滤镜预设"),("GuidesPicker","构图线样式"),("RepairTilePicker","修复分块大小")})
+            Choice(_filters,pair.Item1,"相机滤镜",pair.Item2);
+        Slider(_filters,"StrengthSlider","相机滤镜","滤镜强度",1);
+        Slider(_filters,"RepairStrengthSlider","相机滤镜","AI修复强度",.05);
+        foreach(var pair in new[]{("TemperatureSlider","色温",100d),("TintSlider","色调",5d),("ExposureSlider","曝光补偿",1d),
+            ("ContrastSlider","对比度",1d),("HueWheel","HSL色相",1d),("HslSaturationWheel","HSL饱和度",1d),("HslLightnessWheel","HSL明度",1d)})
+            Slider(_filters,pair.Item1,"专业调色",pair.Item2,pair.Item3);
+        foreach(var pair in new[]{("IsoPicker","ISO"),("ShutterPicker","快门"),("MeteringPicker","测光模式")})
+            Choice(_filters,pair.Item1,"专业调色",pair.Item2);
+        foreach(var pair in new[]{("PhotoSceneSwitch","ReShade画质调优"),("GameFpsSwitch","游戏帧率"),("ReShadeCapture","ReShade拍照 / 录像中生效"),
+            ("SubjectRenderButton","启用幕布"),("SubjectLock","锁定幕布选中人物")})
+            Toggle(_display,pair.Item1,"画面表现",pair.Item2);
+        foreach(var pair in new[]{("GameFpsPicker","游戏目标帧率"),("ReShadePresetPicker","ReShade预设"),("SubjectColorPicker","幕布颜色"),("SubjectOutlinePicker","人物描边")})
+            Choice(_display,pair.Item1,"画面表现",pair.Item2);
+        foreach(var pair in new[]{("ReShadeSharpen","ReShade锐化",.05),("ReShadeSaturation","ReShade饱和度",.05),
+            ("ReShadeBloom","ReShade辉光",.05),("ReShadeContrast","ReShade对比度",.01),("ReShadeGrain","ReShade胶片颗粒",.005)})
+            Slider(_display,pair.Item1,"画面表现",pair.Item2,pair.Item3);
+        Button(_display,"SubjectFetchButton","画面表现","获取幕布人物");
+        Button(_motion,"OrbitStartButton",detail,"开始环绕运动");Button(_motion,"OrbitStopButton",detail,"停止环绕运动");
+        Toggle(_motion,"OrbitReverse",detail,"反向环绕");
+        Number(_motion,"OrbitRadiusInput",detail,"环绕半径",.1);Number(_motion,"OrbitSpeedInput",detail,"环绕角速度",.1);
+        Number(_motion,"OrbitTiltInput",detail,"环绕平面倾斜",1);
+        foreach(var pair in new[]{("RoutePathPicker","路径插值"),("RouteEasePicker","过渡曲线"),("RouteAimPicker","注视方式"),("RouteTargetPicker","注视目标"),("RouteTrackPicker","运镜轨道")})
+            Choice(_motion,pair.Item1,route,pair.Item2);
+        foreach(var pair in new[]{("RouteYawSlider","关键帧偏航",1d),("RoutePitchSlider","关键帧俯仰",1d),("RouteRollSlider","关键帧翻滚",1d),
+            ("RouteZoomSlider","关键帧变焦",.01),("RouteBlurSlider","关键帧模糊",.01),("RouteBrightnessSlider","关键帧亮度",.01),("RouteTargetDistance","关键帧定点距离",.1)})
+            Slider(_motion,pair.Item1,route,pair.Item2,pair.Item3);
+        Button(_motion,"RouteTargetButton",route,"重新记录关键帧注视点");
+        foreach(var pair in new[]{("ShotRecordButton","记录机位"),("ShotRenameButton","重命名机位"),("ShotDeleteButton","删除机位"),("ShotSwitchButton","切换机位"),("ShotResetButton","机位监视复位")})
+            Button(_monitor,pair.Item1,"机位监视",pair.Item2);
+        Choice(_monitor,"ShotPicker","机位监视","监视机位");
         return actions.ToArray();
     }
 }

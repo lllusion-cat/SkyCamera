@@ -20,7 +20,7 @@ internal sealed record CameraRouteScript(
     internal const string FormatName="SkyCamera.Route";
     internal const int CurrentSchema=1;
     internal const int MaximumBytes=2*1024*1024;
-    internal const string SharingWarning="人物追踪目标仅在当前游戏会话中有效，不随脚本导出或导入。导入后请为所有人物追踪关键帧重新选择当前场景人物，否则无法播放。地图不同也不能播放。旧脚本可由新版读取，新版导出的脚本不能由旧版读取。";
+    internal const string SharingWarning="本地人物目标按 UID 保存，不随脚本导出或导入。导入后请为所有人物追踪关键帧重新选择当前场景人物，否则无法播放。地图不同也不能播放。旧脚本可由新版读取，新版导出的脚本不能由旧版读取。";
     private static readonly JsonSerializerOptions Options=new(){WriteIndented=true,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=32};
     internal static CameraRouteScript Create(CameraRouteTrack track,string version,bool marker,bool through,float distance)
     {

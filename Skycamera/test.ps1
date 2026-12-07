@@ -1,4 +1,10 @@
 $ErrorActionPreference = 'Stop'
+$dlss5Tests = Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.Dlss5.Tests/SkyCamera.Dlss5.Tests.csproj'
+& dotnet run --project $dlss5Tests -c Release --nologo
+if ($LASTEXITCODE -ne 0) { throw "DLSS5 deployment checks failed: $LASTEXITCODE" }
+$imageToolsTests = Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.ImageTools.Tests/SkyCamera.ImageTools.Tests.csproj'
+& dotnet run --project $imageToolsTests -c Release --nologo
+if ($LASTEXITCODE -ne 0) { throw "Image repair and ReShade protocol checks failed: $LASTEXITCODE" }
 $cameraTests = Join-Path (Split-Path $PSScriptRoot -Parent) 'tests/SkyCamera.Tests/SkyCamera.Tests.csproj'
 & dotnet run --project $cameraTests -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw "SkyCamera tests failed: $LASTEXITCODE" }

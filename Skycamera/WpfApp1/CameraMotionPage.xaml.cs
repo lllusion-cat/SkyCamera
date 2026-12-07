@@ -6,24 +6,23 @@ using InfiniteEnergy.Camera;
 namespace WpfApp1;
 public partial class CameraMotionPage : Page
 {
-    private void ResetMotionClicked(object sender, RoutedEventArgs e)
-    {
-        try { _session.ResetUserConfig(CameraConfigArea.Motion); ResetNoticeText.Text = _session.ConfigNotice; }
-        catch (Exception ex) { ResetNoticeText.Text = ex.Message; }
-    }
     private readonly CameraPage _session;
     private bool _updating = true;
     internal CameraMotionPage(CameraPage session)
     {
         _session = session;
         InitializeComponent();
+        InitializeRouteHistory();
         RouteList.ItemContainerGenerator.StatusChanged+=(_,_)=>RefreshRouteSharing();
         MotionPlayersPanel.Connect(_session,CameraPlayerTrackOwner.Motion);
         RoutePlayersPanel.Connect(_session,CameraPlayerTrackOwner.Route);
+        ActorsPanel.Connect(_session);
         RoutePreview.PointSelected += id => _session.SelectRoutePoint(id);
-        RoutePreview.PositionCommitted += (route,id,position) => _session.TryEditRoutePoint(route,id,
-            p => p with { Pose=p.Pose with { X=position.X,Y=position.Y,Z=position.Z } });
-        RoutePreview.TargetCommitted += (route,position) => _session.TryEditRouteTarget(route,position);
+        RoutePreview.PositionCommitted += (route,id,position) => {
+            _session.EndRouteEditGroup();_session.TryEditRoutePoint(route,id,
+                p => p with { Pose=p.Pose with { X=position.X,Y=position.Y,Z=position.Z } });
+        };
+        RoutePreview.TargetCommitted += (route,position) => {_session.EndRouteEditGroup();_session.TryEditRouteTarget(route,position);};
         RoutePreview.TargetPreviewed += (route,position) => _session.PreviewRouteTarget(route,position);
         ManualPreview.TargetCommitted += (route,position) => {
             if(ReferenceEquals(route,_manualTargetRoute)&&_manualTargetScope==_session.SpatialPreview.Scope)

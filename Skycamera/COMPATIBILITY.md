@@ -11,11 +11,24 @@
 | `SkyTool/WpfApp1/Core/Camera/InterfaceValidator.cs` | 独立接口结果、聚合报告、注册校验、异常隔离、取消、通用 AOB 扫描 |
 | `SkyTool/WpfApp1/Core/Camera/CompatibilityMemory.cs` | 只读进程连接、身份确认、精确读取、模块边界和内存权限检查 |
 | `SkyTool/WpfApp1/Core/Camera/CameraCompatibilityChecker.cs` | 关键接口检查方法；通过特性自动发现，无功能专属主流程分支 |
+| `SkyTool/WpfApp1/Core/Camera/CameraCompatibilityChecker.Modules.cs` | 演员 UID、滑冰动作／物理／模型、原生拍摄联动的独立检测 |
 | `SkyTool/WpfApp1/Core/Camera/CameraSceneController.Compatibility.cs` | 原生着色器内容与接口布局验证，供准入和实际使用复用 |
 | `Skycamera/WpfApp1/StartupAnimationWindow.xaml.cs` | 开屏只读校验、实时辐条、失败明细、重试与取消 |
 | `Skycamera/WpfApp1/CompatibilityViewModel.cs` | 注入期间每账号独立保存检测状态与明细 |
 
-当前检测场景与本地人物、原生相机与变焦、无人机运镜与朝向、无人机入口与拥有状态、锁定与姿势、照片与高清输出、场景合成与滤镜、场景合成资源、游戏帧率与内录、镜头旋转、人物列表与幕布，共 11 组关键接口。接口存在与账号拥有无人机是两种状态：接口通过不自动开启隐藏无人机入口。
+当前共 16 组关键接口。原有 11 组覆盖场景与本地人物、原生相机与变焦、无人机运镜与朝向、无人机入口与拥有状态、锁定与姿势、照片与高清输出、场景合成与滤镜、场景合成资源、游戏帧率与内录、镜头旋转、人物列表与幕布。0.9.0.0 补齐以下五组；它们进入同一开屏及注入前注册表，进度数量自动同步：
+
+| ID | 检测范围 |
+| --- | --- |
+| `players-uid` | UID 解码指令、本地有效标志、非空 UID、前后身份及所属场景稳定性；供演员列表及人物锁定共同使用 |
+| `skating-animation` | 完整动作启动、运动命令、释放／取消／节点结束、原生任务退出及静止切换；同时核对原生速度函数和栈恢复依赖 |
+| `skating-physics` | 滑冰输入、速度、惯性和转向的四处原生模式读取 |
+| `skating-model` | 模型高度补偿及最终模型朝向／竖直挂钩 |
+| `capture` | 原生照片／录像入口、平台虚函数、录像状态、渲染后端及有界拍摄纹理池；空池正常，无需先拍照 |
+
+接口存在与账号拥有无人机是两种状态：接口通过不自动开启隐藏无人机入口。
+
+本次还核对了 Contracts、Core、Application、Services、Imaging、ReShade、Dlss5、WPF UI 及更新链。轨迹、机位、演员资料、撤销重做、快捷键和退出协调没有独立新增游戏入口，继续复用上述相机／人物接口。AI 修复的离线模型和 ONNX 执行提供程序、ReShade 的 Add-on／共享内存协议和依赖、DLSS5 的 Vulkan 部署及兼容运行库属于本机可选依赖，分别由模块健康检查及使用前检测负责；未安装可选依赖不会伪装成游戏接口不兼容，也不会在启动扫描时下载或部署。
 
 ## 定位策略与边界
 

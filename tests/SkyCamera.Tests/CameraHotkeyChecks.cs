@@ -48,7 +48,7 @@ internal static partial class Program
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(80);
         var settings=All<CameraSettingsPage>(window).Single();
         var groups=(StackPanel)settings.FindName("HotkeyGroups");
-        Check(groups.Children.Count==5&&window.Hotkeys.Actions.Select(a=>a.Id).Distinct().Count()==window.Hotkeys.Actions.Length
+        Check(groups.Children.Count==9&&window.Hotkeys.Actions.Select(a=>a.Id).Distinct().Count()==window.Hotkeys.Actions.Length
             &&window.Hotkeys.Bindings.Count==0,"settings groups every shortcut once with all bindings initially empty");
         Check(window.Hotkeys.Actions.Any(a=>a.Id=="RotationSmoothSwitch")&&window.Hotkeys.Actions.Any(a=>a.Id=="RotationStrengthSlider.Increase")
             &&window.Hotkeys.Actions.Any(a=>a.Id=="FocusHighlightSwitch")&&window.Hotkeys.Actions.Any(a=>a.Id=="FocusDistanceSlider.Decrease")
@@ -125,6 +125,45 @@ internal static partial class Program
         Check(store.Load()["RecordingSwitch"]==new CameraKeyChord(79,1)
             &&store.Load()["RecordingFpsPicker.Next"]==new CameraKeyChord(80,1),
             "existing recording shortcut IDs survive page and label changes on disk");
+        string[] addedIds={"RouteUndoButton","RouteRedoButton","OrbitSwitch","OrbitRadiusInput.Increase",
+            "SkatingSwitch","HeadingSwitch","UprightSwitch","PhotoQualitySwitch","RepairStrengthSlider.Increase",
+            "ProfessionalSwitch","HueWheel.Increase","ReShadeSaturation.Decrease","SubjectLock","ShotSwitchButton"};
+        Check(addedIds.All(id=>window.Hotkeys.Actions.Any(a=>a.Id==id)),
+            "shortcut catalog includes history, skating children, orbit, filters, professional color, ReShade, backdrop and monitor");
+        Check(!window.Hotkeys.Actions.Any(a=>a.Id.StartsWith("Dlss5")||a.Id is "ReShadeInstallButton" or "ReShadeDeployButton"),
+            "keyboard catalog leaves deployment and installation behind their explicit UI confirmations");
+        var search=(TextBox)settings.FindName("HotkeySearch");
+        search.Text="滑冰背手";await Task.Delay(40);
+        var found=groups.Children.OfType<Expander>().Where(g=>g.Visibility==Visibility.Visible).ToArray();
+        Check(found.Length==1&&Equals(found[0].Header,"动作优化")&&found[0].IsExpanded
+            &&((StackPanel)found[0].Content).Children.OfType<Grid>().Count(r=>r.Visibility==Visibility.Visible)==3,
+            "shortcut search finds skating and its two options without changing bindings");
+        Render(window,"hotkeys-skating-search");
+        search.Text="不存在的功能";
+        Check(groups.Children.OfType<Expander>().All(g=>g.Visibility==Visibility.Collapsed)
+            &&((TextBlock)settings.FindName("HotkeySearchStatus")).Text.Contains("0 /"),"empty search results have a readable count");
+        search.Text="";
+        Check(groups.Children.OfType<Expander>().All(g=>g.Visibility==Visibility.Visible),"clearing search restores all shortcut groups");
+        settings.ApplyHotkey("ShotRecordButton",new(87,1));
+        Check(!window.Hotkeys.Execute(new(87,1)),"monitor shortcut cannot bypass the disabled experimental monitor entry");
+        var skatingKey=new CameraKeyChord(81,1);var headingKey=new CameraKeyChord(82,1);
+        settings.ApplyHotkey("SkatingSwitch",skatingKey);settings.ApplyHotkey("HeadingSwitch",headingKey);
+        Check(!window.Hotkeys.Execute(headingKey),"collapsed skating options still enforce their parent prerequisite");
+        Check(window.Hotkeys.Execute(skatingKey),"skating hotkey reaches the cached action page from settings");await Wait(()=>native.SkatingRequested);
+        Check(window.Hotkeys.Execute(headingKey),"skating direction hotkey works with its popup closed");await Wait(()=>native.SkatingHeadingRequested);
+        window.Hotkeys.Execute(skatingKey);await Wait(()=>!native.SkatingRequested&&!native.SkatingHeadingRequested);
+        var professionalKey=new CameraKeyChord(83,1);var hueKey=new CameraKeyChord(84,1);
+        settings.ApplyHotkey("ProfessionalSwitch",professionalKey);settings.ApplyHotkey("HueWheel.Increase",hueKey);
+        Check(!window.Hotkeys.Execute(hueKey),"professional color hotkey cannot bypass the disabled professional parent");
+        Check(window.Hotkeys.Execute(professionalKey),"professional toggle dispatches through the normal control");
+        Check(window.Hotkeys.Execute(hueKey)&&camera.Professional.HueDegrees==1,"HSL range control shortcuts commit the same professional settings as the wheel");
+        window.Hotkeys.Execute(professionalKey);
+        settings.ApplyHotkey("RouteUndoButton",new(85,1));settings.ApplyHotkey("RouteRedoButton",new(86,1));
+        Check(window.Hotkeys.Execute(new(85,1)),"custom undo shortcut operates the selected account route history");
+        await Wait(()=>camera.Routes.Route.Points.Length==0);
+        Check(window.Hotkeys.Execute(new(86,1)),"custom redo shortcut operates the selected account route history");
+        await Wait(()=>camera.Routes.Route.Points.Length==1);
+        Render(window,"hotkeys-expanded-catalog");
         ((Button)settings.FindName("ClearHotkeysButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(window.Hotkeys.Bindings.Count==0&&store.Load().Count==0,"clear-all restores empty shortcuts on disk and in the active dispatcher");
         window.Close();await Wait(()=>!window.IsVisible);Check(native.Disposed,"shortcut lifetime closes with the account worker and controller");ThemeSettings.Set(ThemeChoice.Light);

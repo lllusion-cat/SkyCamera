@@ -7,7 +7,7 @@ using InfiniteEnergy.Camera;
 
 namespace WpfApp1;
 
-internal enum CameraConfigArea { All, Enhancement, Filters, Professional, Quality, Guides, Display, Motion }
+internal enum CameraConfigArea { All, Enhancement, Filters, Professional, Quality, Guides, Display, Motion, Hsl, MasterCurve, RedCurve, GreenCurve, BlueCurve }
 
 // Preferences only. Never persist controllers, process identities or live targets.
 internal sealed record CameraUserPreferences
@@ -20,11 +20,16 @@ internal sealed record CameraUserPreferences
             CameraConfigArea.Enhancement => this with { Rotation = d.Rotation },
             CameraConfigArea.Filters => this with { Aspect = d.Aspect, Filter = d.Filter, FilterStrength = d.FilterStrength },
             CameraConfigArea.Professional => this with { Professional = d.Professional },
-            CameraConfigArea.Quality => this with { Quality = d.Quality },
+            CameraConfigArea.Quality => this with { Quality = d.Quality, RepairStrength = d.RepairStrength, RepairTileSize = d.RepairTileSize, RepairOverlap = d.RepairOverlap },
             CameraConfigArea.Guides => this with { Guides = d.Guides },
             CameraConfigArea.Display => this with { SubjectColor = d.SubjectColor, SubjectOutline = d.SubjectOutline, GameFps = d.GameFps, RecordingFps = d.RecordingFps,
-                Quality = Quality with { SceneResolution = false } },
+                Quality = Quality with { SceneResolution = false }, ReShade = d.ReShade },
             CameraConfigArea.Motion => this with { Orbit = d.Orbit, Motion = d.Motion, Zoom = d.Zoom },
+            CameraConfigArea.Hsl => this with { Professional = Professional with { HueDegrees = 0, HslSaturation = 0, HslLightness = 0 } },
+            CameraConfigArea.MasterCurve => this with { Professional = Professional with { MasterCurve = CameraToneCurve.Identity } },
+            CameraConfigArea.RedCurve => this with { Professional = Professional with { RedCurve = CameraToneCurve.Identity } },
+            CameraConfigArea.GreenCurve => this with { Professional = Professional with { GreenCurve = CameraToneCurve.Identity } },
+            CameraConfigArea.BlueCurve => this with { Professional = Professional with { BlueCurve = CameraToneCurve.Identity } },
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
     }
@@ -38,6 +43,10 @@ internal sealed record CameraUserPreferences
     public int RecordingFps { get; init; } = CameraRecordingRates.Default;
     public CameraProfessional Professional { get; init; } = CameraProfessional.Default;
     public CameraPhotoQuality Quality { get; init; } = CameraPhotoQuality.Default;
+    public double RepairStrength { get; init; } = .65;
+    public int RepairTileSize { get; init; } = 256;
+    public int RepairOverlap { get; init; } = 16;
+    public Sky.Camera.ReShade.ReShadeSettings ReShade { get; init; } = new();
     public CameraOrbit Orbit { get; init; } = new();
     public CameraMotion Motion { get; init; } = CameraMotion.Default;
     public CameraZoom Zoom { get; init; } = CameraZoom.Default;
@@ -53,10 +62,13 @@ internal sealed record CameraUserPreferences
         // Validate disabled preferences too, before stripping activation flags.
         CameraProfessional.Validate(Professional with { Enabled = true });
         CameraPhotoQuality.Validate(Quality with { Enabled = true });
+        new Sky.Camera.Imaging.UpscaleOptions { Strength = RepairStrength, TileSize = RepairTileSize, Overlap = RepairOverlap }.Validate();
+        (ReShade ?? throw new InvalidDataException("ReShade 参数缺失。")).Validate();
         (Orbit ?? throw new InvalidDataException("环绕参数缺失。 ")).Validate();CameraMotion.Validate(Motion); CameraZoom.Validate(Zoom); CameraRotation.Validate(Rotation);
         return this with {
             Professional = Professional with { Enabled = false, Guides = CameraGuides.None },
             Quality = Quality with { Enabled = false, SceneResolution = false },
+            ReShade = ReShade with { Enabled = false },
             Motion = Motion with { Cinematic = false, Breathing = false, SmoothMovement = false,
                 FixedPoint = false, FocusTarget = null, FocusRevision = 0, HighlightTarget = false, TargetSeeThrough = false },
             Zoom = Zoom with { Enabled = false },

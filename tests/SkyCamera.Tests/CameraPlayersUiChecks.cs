@@ -25,13 +25,13 @@ internal static partial class Program
         var page=(await VisiblePage<CameraMotionPage>(window));
         var motion=(CameraPlayerTrackingPanel)page.FindName("MotionPlayersPanel");var route=(CameraPlayerTrackingPanel)page.FindName("RoutePlayersPanel");
         T Find<T>(CameraPlayerTrackingPanel p,string name)=>(T)p.FindName(name);
-        void Click(CameraPlayerTrackingPanel p,string name)=>Find<Button>(p,name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var motionList=Find<ComboBox>(motion,"PlayerPicker");var routeList=Find<ComboBox>(route,"PlayerPicker");
-        Check(!Find<Button>(motion,"FetchButton").IsEnabled&&!Find<Button>(route,"FetchButton").IsEnabled,"both scene player panels are gated before account injection");
+        Check(motion.FindName("FetchButton")==null&&route.FindName("FetchButton")==null&&motion.FindName("AliasInput")==null,
+            "both tracking panels remove fetch and alias controls in favor of the shared actors page");
         ((FeatureStateButton)session.FindName("InjectionSwitch")).IsChecked=true;await Wait(()=>session.PlayerPanel(CameraPlayerTrackOwner.Motion).CanEdit);
-        Click(motion,"FetchButton");await Wait(()=>motionList.Items.Count==3&&routeList.Items.Count==3);
+        await Wait(()=>motionList.Items.Count==3&&routeList.Items.Count==3);
         Check(ReferenceEquals(motionList.ItemsSource,routeList.ItemsSource)&&native.PlayerReadThread!=Environment.CurrentManagedThreadId,"fetch reads the scene on the account worker and binds both panels to the same player list");
-        motionList.SelectedIndex=1;Find<TextBox>(motion,"AliasInput").Text="演员甲";Click(motion,"RenameButton");
+        motionList.SelectedIndex=1;session.RenamePlayer(CameraPlayerTrackOwner.Motion,"演员甲");
         Check(((CameraPlayerRow)routeList.Items[1]).Name=="演员甲","temporary rename is immediately shared by both scene player selectors");
         ClickFeature(Find<FeatureStateButton>(motion,"TrackButton"));await Wait(()=>native.PlayerRequest.Owner==CameraPlayerTrackOwner.Motion);
         session.QueueRoute(1);await Wait(()=>!session.Routes.Busy&&session.Routes.Route.Points.Length==1);
@@ -125,6 +125,8 @@ internal static partial class Program
         native.ScenePlayers=WithPlayers(native.ScenePlayers,[self,a]);
         await Wait(()=>routeList.Items.Count==2&&native.PlayerRequest.Owner==CameraPlayerTrackOwner.None);
         Check(session.Routes.Route.Points[1].PlayerIdentity==null&&session.Routes.Route.Points[0].PlayerIdentity=="a","periodic departure clears only affected per-keyframe bindings and preserves other players");
+        Check(session.UndoRouteEdit()&&session.Routes.Route.Points.All(p=>p.PlayerIdentity!="b"),"undo cannot resurrect a departed player from a history snapshot");
+        Check(session.RedoRouteEdit()&&session.Routes.Route.Points.All(p=>p.PlayerIdentity!="b"),"redo also keeps departed player bindings cleared");
         session.Select(other);
         Check(motionList.Items.Count==0&&routeList.Items.Count==0&&!Find<FeatureStateButton>(motion,"TrackButton").IsEnabled,"account switch exposes no previous account's players or active state");
         session.Select(account);await Wait(()=>motionList.Items.Count==2);
@@ -132,6 +134,52 @@ internal static partial class Program
         session.SetMotion(new(FixedPoint:true));await Wait(()=>native.PlayerRequest.Owner==CameraPlayerTrackOwner.None&&native.Motion.FixedPoint);
         Check(!session.PlayerPanel(CameraPlayerTrackOwner.Motion).Enabled,"enabling fixed world-point focus releases player tracking instead of fighting over direction");
         window.Close();await Wait(()=>!window.IsVisible);Check(native.Disposed,"player refresh drains with the account worker on close");ThemeSettings.Set(ThemeChoice.Light);
+        await UidPlayersUi();
+    }
+    private static async Task UidPlayersUi()
+    {
+        var window=new MainWindow(preview:true);window.Show();await Task.Delay(60);
+        var session=await VisiblePage<CameraPage>(window);
+        var account=new GameProcessIdentity(43932,56789,"Sky","C:/players-uid-ui/Sky.exe","");
+        var self=new ScenePlayerEntry(0,true,0,0,0,0){Uid=new string('3',32),Target=new(account.ProcessId,"CandleSpace",100,200,0,true,"self")};
+        var actor=new ScenePlayerEntry(1,false,3,0,0,3){Uid=new string('B',32),Target=new(account.ProcessId,"CandleSpace",100,200,1,false,"instance-1")};
+        var native=new FakeCamera{InCamera=true,InDrone=true,ScenePlayers=new(){Available=true,MapKey="CandleSpace",ProcessId=account.ProcessId,Players=[self,actor]}};
+        string root=Path.Combine(Path.GetTempPath(),"camera-uid-route-ui-"+Guid.NewGuid().ToString("N"));
+        session.CreateRouteStore=t=>new(t,root);session.CreateActorRoster=()=>new(Path.Combine(root,"actors"));
+        session.CreateController=_=>native;session.AcquireLease=_=>new FakeLease();session.Select(account);
+        ((FeatureStateButton)session.FindName("InjectionSwitch")).IsChecked=true;
+        await Wait(()=>session.PlayerPanel(CameraPlayerTrackOwner.Motion).CanEdit);
+        session.FetchPlayers();await Wait(()=>session.ScenePlayerRows.Length==2);
+        session.QueueRoute(1);await Wait(()=>session.Routes.Route.Points.Length==1&&!session.Routes.Busy);
+        native.Pose=native.Pose with{X=30};session.QueueRoute(1);await Wait(()=>session.Routes.Route.Points.Length==2&&!session.Routes.Busy);
+        session.EditRoutePoint(p=>p with{Look=CameraRouteLook.Player,PlayerIdentity=actor.Uid});
+        var point=session.Routes.Route.Points.Single(p=>p.TargetKind==CameraRouteLook.Player);
+        Check(new CameraRouteStore(account,root).Load().Points.Single(p=>p.Id==point.Id).PlayerUid==actor.Uid,
+            "keyframe player UID is automatically saved by the actual UI route store");
+        session.EditActor(self.Uid,routeVisible:true,manualVisible:true);
+        Check(session.SpatialPreview.Rows.Length==1&&session.ScenePlayerRows.Length==2&&session.MissingRoutePlayers.Length==0,
+            "preview whitelist never removes a hidden actor from keyframe targeting");
+        native.ScenePlayers=WithPlayers(native.ScenePlayers,[self]);await Wait(()=>session.ScenePlayerRows.Length==1);
+        Check(session.Routes.Route.Points.Single(p=>p.Id==point.Id).PlayerUid==actor.Uid&&session.MissingRoutePlayers.Contains(point.Id),
+            "departed UID remains bound and is reported missing instead of silently changing target");
+        session.EditRoutePoint(p=>p with{Duration=8});
+        Check(session.UndoRouteEdit()&&session.Routes.Route.Points.Single(p=>p.Id==point.Id).PlayerUid==actor.Uid,
+            "undo preserves absent stable UID bindings");
+        Check(session.RedoRouteEdit()&&session.Routes.Route.Points.Single(p=>p.Id==point.Id).PlayerUid==actor.Uid,
+            "redo preserves absent stable UID bindings");
+        native.ScenePlayers=WithPlayers(native.ScenePlayers,[self,actor with{Uid=new string('C',32)}]);session.FetchPlayers();
+        await Wait(()=>session.ScenePlayerRows.Length==2);
+        Check(session.MissingRoutePlayers.Contains(point.Id),"different UID in the same slot cannot satisfy keyframe lock");
+        var migrated=actor with{Slot=7,Target=actor.Target with{Slot=7,Fingerprint="instance-7"}};
+        native.ScenePlayers=WithPlayers(native.ScenePlayers,[self,migrated]);session.FetchPlayers();
+        await Wait(()=>session.ScenePlayerRows.Any(r=>r.Entry.Slot==7));
+        Check(session.MissingRoutePlayers.Length==0&&session.Routes.Route.Points.Single(p=>p.Id==point.Id).PlayerUid==actor.Uid,
+            "returning UID in another slot automatically satisfies original keyframe binding");
+        session.QueueRoute(3);await Wait(()=>session.Routes.Progress.Active&&!session.Routes.Busy);
+        Check(native.LastRoute.Points.Single(p=>p.Id==point.Id).PlayerUid==actor.Uid,"playback carries stable UID without substituting current slot index");
+        session.QueueRoute(6);await Wait(()=>!session.Routes.Progress.Active&&!session.Routes.Busy);
+        var script=session.CreateRouteScript();Check(script.Track.Route.Points.All(p=>p.PlayerIdentity==null),"actual UI export strips local UID bindings");
+        window.Close();await Wait(()=>!window.IsVisible);Directory.Delete(root,true);
     }
     private static ScenePlayerSnapshot WithPlayers(ScenePlayerSnapshot snapshot,ScenePlayerEntry[] players)=>new()
     {Available=true,ProcessId=snapshot.ProcessId,MapKey=snapshot.MapKey,Players=players};

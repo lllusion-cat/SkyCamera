@@ -8,20 +8,15 @@ using InfiniteEnergy.Camera;
 namespace WpfApp1;
 public partial class CameraFilterPage : Page
 {
-    private void ResetAreaClicked(object sender, RoutedEventArgs e)
-    {
-        try {
-            if (sender is Button { Tag: string area }) _session.ResetUserConfig(Enum.Parse<CameraConfigArea>(area));
-            ResetNoticeText.Text = _session.ConfigNotice;
-        } catch (Exception ex) { ResetNoticeText.Text = ex.Message; }
-    }
     private readonly CameraPage _session;
     private bool _updating = true;
     private string _selectedOptions = "Aspect";
     private GameProcessIdentity? _optionsTarget;
+    private ImageRepairViewModel? _repairModel;
     internal CameraFilterPage(CameraPage session)
     {
         _session = session; InitializeComponent();
+        RepairTilePicker.ItemsSource = new[] { 128, 256, 512 };
         PageScrolling.Attach((ScrollViewer)Content);
         PageScrolling.Attach(FilterOptionsScroll);
         CurveEditor.CurveChanged += ApplyCurve;
@@ -73,13 +68,14 @@ public partial class CameraFilterPage : Page
             HslLightnessWheel.Show(pro.HslLightness, _session.CurrentTarget);
             UpdateHslReadouts();
             CurveEditor.Show(pro, Math.Max(0, CurveChannelPicker.SelectedIndex), _session.CurrentTarget);
-            var quality = _session.PhotoQuality;
-            UpdateButton(PhotoQualitySwitch, state.CanEdit, quality.Enabled);
-            PhotoResolutionPicker.IsEnabled = state.CanEdit && quality.Enabled;
-            PhotoResolutionPicker.SelectedIndex = Array.IndexOf(CameraPhotoQuality.RenderPercents, quality.RenderPercent);
-            DetailSlider.IsEnabled = state.CanEdit && quality.Enabled;
-            DetailSlider.Value = quality.Detail;
-            DetailText.Text = $"{quality.Detail}%";
+            if (!ReferenceEquals(_repairModel, _session.ImageRepair)) {
+                if (_repairModel != null) _repairModel.PropertyChanged -= RepairStateChanged;
+                _repairModel = _session.ImageRepair;
+                _repairModel.PropertyChanged += RepairStateChanged;
+                PhotoQualityOptions.DataContext = _repairModel;
+                RepairResultPanel.DataContext = _repairModel;
+            }
+            UpdateButton(PhotoQualitySwitch, _session.CurrentTarget != null, _repairModel.Enabled);
             StatusText.Text = state.Status;
         }
         finally { _updating = false; }
@@ -89,12 +85,34 @@ public partial class CameraFilterPage : Page
         if (!_updating && AspectPicker.IsEnabled && AspectPicker.SelectedIndex >= 0)
             _session.SetPhotoAspect((CameraAspect)AspectPicker.SelectedIndex);
     }
-    private void PhotoQualityToggled(object sender, RoutedEventArgs e)
-    { if (!_updating) _session.SetPhotoQuality(_session.PhotoQuality with { Enabled = PhotoQualitySwitch.IsChecked == true }); }
-    private void DetailChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    { if (!_updating && DetailSlider.IsEnabled) _session.SetPhotoQuality(_session.PhotoQuality with { Detail = (int)Math.Round(e.NewValue) }); }
-    private void PhotoResolutionChanged(object sender, SelectionChangedEventArgs e)
-    { if (!_updating && PhotoResolutionPicker.IsEnabled && PhotoResolutionPicker.SelectedIndex >= 0) _session.SetPhotoQuality(_session.PhotoQuality with { RenderPercent = CameraPhotoQuality.RenderPercents[PhotoResolutionPicker.SelectedIndex] }); }
+    private void RepairStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    { if (e.PropertyName == nameof(ImageRepairViewModel.Enabled)) Refresh(); }
+    private async void PhotoQualityToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        var repair = _session.ImageRepair;
+        try { await repair.SetEnabledAsync(PhotoQualitySwitch.IsChecked == true, _session.CurrentPhotoDirectory()); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, "AI 照片修复"); }
+        Refresh();
+    }
+    private async void RepairPhotoClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "选择游戏原生截图", Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp" };
+        var repair = _session.ImageRepair;
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) await repair.RepairAsync(dialog.FileName);
+    }
+    private void CancelRepairClick(object sender, RoutedEventArgs e) => _session.ImageRepair.Cancel();
+    private void OpenRepairResultClick(object sender, RoutedEventArgs e) => OpenRepairOutput(false);
+    private void OpenRepairFolderClick(object sender, RoutedEventArgs e) => OpenRepairOutput(true);
+    private void OpenRepairOutput(bool folder)
+    {
+        string path = _session.ImageRepair.OutputPath;
+        if (!System.IO.File.Exists(path)) {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), "当前账号尚无修复结果，请先拍摄新照片或选择截图修复。", "AI照片修复"); return;
+        }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder ? System.IO.Path.GetDirectoryName(path)! : path) { UseShellExecute = true }); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, "打开修复结果"); }
+    }
     private void ProfessionalChanged(object sender, RoutedEventArgs e)
     {
         if (!_updating) _session.SetProfessional(_session.Professional with { Enabled = ProfessionalSwitch.IsChecked == true });
@@ -139,10 +157,6 @@ public partial class CameraFilterPage : Page
         _session.SetProfessional(CurveChannelPicker.SelectedIndex switch
         { 1 => pro with { RedCurve = curve }, 2 => pro with { GreenCurve = curve }, 3 => pro with { BlueCurve = curve }, _ => pro with { MasterCurve = curve } });
     }
-    private void ResetCurve(object sender, RoutedEventArgs e) => ApplyCurve(CameraToneCurve.Identity);
-    private void ResetHsl(object sender, RoutedEventArgs e)
-    { if (!_updating && ProfessionalControls.IsEnabled) _session.SetProfessional(_session.Professional with { HueDegrees = 0, HslSaturation = 0, HslLightness = 0 }); }
-    private void ResetProfessional(object sender, RoutedEventArgs e) => _session.SetProfessional(CameraProfessional.Default with { Enabled = true, Guides = _session.Professional.Guides });
     private void FilterChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_updating && FilterPicker.SelectedIndex >= 0) _session.SetPhotoFilter((CameraFilter)FilterPicker.SelectedIndex);

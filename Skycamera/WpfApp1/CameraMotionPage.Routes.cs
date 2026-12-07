@@ -9,12 +9,13 @@ public partial class CameraMotionPage
     private CameraRoutePoint? _editingRoutePoint;
     private void RefreshRoutes()
     {
+        RefreshRouteHistory();
         var tracks=_session.RouteTracks;
         if(!ReferenceEquals(RouteTrackPicker.ItemsSource,tracks.Items))RouteTrackPicker.ItemsSource=tracks.Items;
         RouteTrackPicker.SelectedItem=tracks.Items.FirstOrDefault(t=>t.Id==tracks.Selected);
         RouteTrackPicker.IsEnabled=RouteTrackNameInput.IsEnabled=RouteTrackRenameButton.IsEnabled=tracks.CanEdit;
         RouteTrackNewButton.IsEnabled=RouteTrackCopyButton.IsEnabled=tracks.CanEdit&&tracks.Items.Length<CameraRouteLibrary.MaximumTracks;
-        RouteTrackDeleteButton.IsEnabled=tracks.CanEdit&&tracks.Items.Length>1;RouteTrackUndoButton.IsEnabled=tracks.CanUndo;
+        RouteTrackDeleteButton.IsEnabled=tracks.CanEdit&&tracks.Items.Length>1;
         if(RouteTrackNameInput.Text!=tracks.Name)RouteTrackNameInput.Text=tracks.Name;
         var currentTrack=tracks.Items.FirstOrDefault(t=>t.Id==tracks.Selected);
         RouteTrackDetails.Text=currentTrack==null?"请选择游戏进程。":$"{tracks.Items.Length} / 32 条轨迹 · {currentTrack.Route.Points.Length} 帧 · {currentTrack.Route.TotalSeconds:0.##} 秒 · {currentTrack.Route.Points.FirstOrDefault()?.Map??"尚未记录地图"}";
@@ -102,7 +103,6 @@ public partial class CameraMotionPage
     private void RouteTrackCopyClicked(object sender,RoutedEventArgs e)=>_session.ManageRouteTrack(2);
     private void RouteTrackRenameClicked(object sender,RoutedEventArgs e)=>_session.ManageRouteTrack(3);
     private void RouteTrackDeleteClicked(object sender,RoutedEventArgs e)=>_session.ManageRouteTrack(4);
-    private void RouteTrackUndoClicked(object sender,RoutedEventArgs e)=>_session.ManageRouteTrack(5);
     private void RouteSelectionChanged(object sender,SelectionChangedEventArgs e){if(!_updating)_session.SelectRoutePoint((RouteList.SelectedItem as CameraRoutePoint)?.Id);}
     private void RouteRecordClicked(object sender,RoutedEventArgs e)=>_session.QueueRoute(1);
     private void RouteEnterClicked(object sender,RoutedEventArgs e)=>_session.QueueRoute(7);

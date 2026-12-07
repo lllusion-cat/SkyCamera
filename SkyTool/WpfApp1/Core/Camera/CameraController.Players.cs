@@ -100,6 +100,8 @@ internal sealed partial class CameraController : ICameraPlayerTrackingController
         if(ScenePlayerDataReader.Fingerprint(identity)!=t.Fingerprint||(BitConverter.ToUInt16(state)&0x18)!=8
             ||BitConverter.ToUInt16(state,2)!=t.Slot||_memory.Pointer(selected)!=_memory.ModuleBase+_layout.PlayerVtable)
             throw new InvalidDataException("所选人物已离场或槽位被替换，请重新获取。");
+        if(row.Uid!=null&&ScenePlayerUid.Decode(selected,identity)!=row.Uid)
+            throw new InvalidDataException("玩家 UID 与当前槽位不一致，请重新获取。");
         long node=_memory.Pointer(selected+0x78),position=checked(selected+0x38+BitConverter.ToInt64(_memory.Read(selected+0x38,8)));
         if(_memory.Pointer(node)!=selected||_memory.Pointer(node+0x658)!=selected||position<0x10000||position>0x00007FFFFFFFEFFF)
             throw new InvalidDataException("人物空间节点已变化。");

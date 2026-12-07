@@ -7,6 +7,15 @@ using WpfApp1;
 
 internal static partial class Program
 {
+    private static async Task ResetFromUserConfiguration(MainWindow window,CameraConfigArea area)
+    {
+        var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
+        navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(60);
+        var settings=await VisiblePage<CameraSettingsPage>(window);
+        ((ComboBox)settings.FindName("ResetConfigArea")).SelectedIndex=(int)area;
+        ((Button)settings.FindName("ResetConfigButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        navigation.Navigate(typeof(CameraFilterPage));await Task.Delay(60);
+    }
     private static async Task V087Ui()
     {
         string folder=Path.Combine(Output,"v087-ui",Guid.NewGuid().ToString("N"));
@@ -50,6 +59,16 @@ internal static partial class Program
         camera.SetProfessional(camera.Professional with{Enabled=true,Temperature=8200,Contrast=29});
         camera.SetMotion(camera.MotionControls.Settings with{Cinematic=true,Smoothness=81,MovementRate=160});
         await Wait(()=>native.Professional.Temperature==8200&&native.Motion.Cinematic);
+        var resetCurve=CameraToneCurve.Identity.Insert(430,680,out _);
+        camera.SetProfessional(camera.Professional with{HueDegrees=35,HslSaturation=15,RedCurve=resetCurve});
+        await ResetFromUserConfiguration(window,CameraConfigArea.Hsl);
+        await Wait(()=>!native.Professional.HasHsl);
+        Check(camera.Professional.Enabled&&camera.Professional.Temperature==8200&&camera.Professional.RedCurve==resetCurve,
+            "migrated HSL reset runs from settings and preserves active exposure and curves");
+        await ResetFromUserConfiguration(window,CameraConfigArea.RedCurve);
+        await Wait(()=>!native.Professional.HasCurves);
+        Check(camera.Professional.Enabled&&camera.Professional.Temperature==8200&&camera.MotionControls.Settings.Cinematic,
+            "migrated channel reset preserves active grading, motion and unrelated parameters");
         camera.FlushConfig();
         var saved=new CameraUserConfigStore(store.FilePath).Load();
         Check(saved.Professional.Temperature==8200&&saved.Professional.Contrast==29&&saved.Motion.Smoothness==81
@@ -94,8 +113,11 @@ internal static partial class Program
         var settings=(await VisiblePage<CameraSettingsPage>(window));
         Check(((TextBox)settings.FindName("ConfigPathText")).Text==store.FilePath,
             "settings reports the same Config path used by automatic persistence");
+        Check(((TextBlock)settings.FindName("UserConfigTitle")).Text=="用户配置"
+            &&((ComboBox)settings.FindName("ResetConfigArea")).Items.Count==Enum.GetValues<CameraConfigArea>().Length,
+            "user configuration is renamed and retains every migrated reset choice including HSL and curve channels");
         ((ComboBox)settings.FindName("ResetConfigArea")).SelectedIndex=0;
-        camera.ResetUserConfig(CameraConfigArea.All);
+        ((Button)settings.FindName("ResetConfigButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(camera.Professional.Temperature==6500&&camera.Professional.Contrast==0
             &&camera.RouteTracks.Items.Length==retainedTracks&&ReferenceEquals(camera.Routes.Route,retainedRoute),
             "full Config defaults retain named tracks and keyframes after all controllers are stopped");
@@ -103,6 +125,13 @@ internal static partial class Program
             "full defaults are persisted for the next application launch");
         ThemeSettings.Set(ThemeChoice.Dark);window.Width=window.MinWidth;window.Height=window.MinHeight;
         Render(window,"v087-config-small-dark");
+        foreach(var pageType in new[]{typeof(CameraPage),typeof(CameraFilterPage),typeof(DisplayPage),typeof(CameraMotionPage)}){
+            navigation.Navigate(pageType);
+            await Wait(()=>All<Page>(window).Any(p=>p.GetType()==pageType&&p.IsVisible));
+            var current=All<Page>(window).First(p=>p.GetType()==pageType&&p.IsVisible);
+            Check(All<Button>(current).All(b=>b.Content is not string label||!label.Contains("默认值")&&!label.StartsWith("重置")),
+                "parameter reset actions are centralized rather than duplicated on "+pageType.Name);
+        }
         window.Close();await Task.Delay(100);
     }
 }

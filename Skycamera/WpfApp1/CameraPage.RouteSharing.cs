@@ -26,7 +26,7 @@ public partial class CameraPage
             var track=new CameraRouteTrack(Guid.NewGuid(),library.AvailableName(script.Track.Name),route,
                 script.Track.SelectedPoint is {} selected?ids[selected]:null);
             var changed=library with{Tracks=library.Tracks.Append(track).ToArray(),Selected=track.Id};
-            w.RouteStore!.SaveLibrary(changed);w.RouteLibrary=changed;LoadTrackSelection(w);
+            EndRouteEditGroup();SaveRouteLibraryEdit(w,changed,"导入轨迹");LoadTrackSelection(w);
             w.RouteTargetHighlight=script.ShowTargetMarker;w.RouteTargetSeeThrough=script.TargetSeeThrough;w.RouteTargetDistance=script.TargetDistance;
             w.RouteNotice="已导入为独立轨迹“"+track.Name+"”。"+(route.Points.Any(p=>p.TargetKind==CameraRouteLook.Player)?"请先补齐红色关键帧的追踪人物。":"请进入对应地图的无人机取景后试播。");
             SkyCameraDebug.Record("route.script-imported",new{w.Target,script.CreatedWithVersion,track.Name});

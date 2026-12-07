@@ -13,4 +13,7 @@
 <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Application/Sky.Camera.Application.csproj"/>
 <ProjectReference Include="../Update.Contracts/SkyCamera.Update.Contracts.csproj"/>
 <ProjectReference Include="../Update.Client/SkyCamera.Update.Client.csproj"/>
+<ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Imaging/Sky.Camera.Imaging.csproj"/>
+<ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.ReShade/Sky.Camera.ReShade.csproj"/>
+<ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Dlss5/Sky.Camera.Dlss5.csproj"/>
 </ItemGroup></Project>

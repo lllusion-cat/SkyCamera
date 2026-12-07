@@ -26,6 +26,12 @@ internal sealed record CameraRoutePoint(Guid Id, string Name, string Map, Camera
     CameraRouteLook? Look=null, [property:JsonIgnore] string PlayerIdentity=null,
     CameraPlayerBody PlayerBody=CameraPlayerBody.Upper,float PlayerHeight=1.2f)
 {
+    // 本地路线仅保存经验证的 UID；旧会话键和分享脚本不携带人物身份。
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string PlayerUid { get=>ScenePlayerUid.Normalize(PlayerIdentity); init {
+        if(value!=null&&ScenePlayerUid.Normalize(value)==null)throw new InvalidDataException("关键帧玩家 UID 无效");
+        PlayerIdentity=ScenePlayerUid.Normalize(value);
+    } }
     [JsonIgnore] public CameraRouteLook TargetKind=>Look??(Aim==CameraRouteAim.Recorded?CameraRouteLook.None:CameraRouteLook.Fixed);
     internal int NativeAim=>TargetKind==CameraRouteLook.None?0:TargetKind==CameraRouteLook.Player?(Aim==CameraRouteAim.Soft?4:3):(Aim==CameraRouteAim.Soft?2:1);
     public override string ToString()=>Name;
@@ -60,7 +66,7 @@ internal sealed partial record CameraRoute(CameraRoutePoint[] Points, CameraRout
         if(playback&&(Points.Length<2||Points.Any(p=>p.TargetKind==CameraRouteLook.Fixed)&&Target==null))
             throw new InvalidDataException("请至少记录两个关键帧；固定目标段还需设置空间目标");
         if(playback&&Points.Any(p=>p.TargetKind==CameraRouteLook.Player&&string.IsNullOrWhiteSpace(p.PlayerIdentity)))
-            throw new InvalidDataException("请为人物追踪关键帧选择当前场景人物；人物离场或重启后需重新选择。");
+            throw new InvalidDataException("请为人物追踪关键帧选择玩家 UID；目标须在当前场景才能播放。");
     }
     internal Vector3 Position(int i,float t)
     {

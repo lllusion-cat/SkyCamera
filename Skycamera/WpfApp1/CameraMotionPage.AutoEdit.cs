@@ -36,6 +36,7 @@ public partial class CameraMotionPage
         if(point==null)return;
         var changed=change(point);
         if(changed==point){RefreshRouteEditNotice();return;}
+        if(source.IsKeyboardFocusWithin||source.IsMouseCaptureWithin)_session.BeginRouteEditGroup(source);
         _routeEditSource=source;
         try{
             if(!_session.TryEditRoutePoint(state.Route,id,_=>changed))RouteEditNotice.Text=_session.Routes.Notice;

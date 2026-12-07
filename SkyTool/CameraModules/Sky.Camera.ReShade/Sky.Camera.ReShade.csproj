@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup><Compile Include="../../WpfApp1/Core/Camera/ReShade/*.cs" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="SkyCamera.ImageTools.Tests" /></ItemGroup>
+</Project>

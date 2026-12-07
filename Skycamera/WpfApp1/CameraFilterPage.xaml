@@ -6,12 +6,6 @@
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="28,16,28,24">
    <TextBlock Text="相机滤镜" FontSize="30" FontWeight="SemiBold"/>
-   <WrapPanel HorizontalAlignment="Right">
-    <Button Content="恢复拍摄默认值" Tag="Filters" Click="ResetAreaClicked"/>
-    <Button Content="恢复高清默认值" Tag="Quality" Click="ResetAreaClicked" Margin="8,0,0,0"/>
-    <Button Content="恢复构图线默认值" Tag="Guides" Click="ResetAreaClicked" Margin="8,0,0,0"/>
-   </WrapPanel>
-   <TextBlock x:Name="ResetNoticeText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
    <TextBlock Text="点击按钮启用或关闭，底部展开条调整配置；浅绿表示开启，灰色表示关闭。" Style="{StaticResource SecondaryText}" Margin="0,8,0,24"/>
    <Border Style="{StaticResource SurfaceCard}">
     <StackPanel>
@@ -31,8 +25,8 @@
       </Border>
       <Border x:Name="PhotoQualityTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,16,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=PhotoQualitySwitch}" BorderBrush="{Binding BorderBrush, ElementName=PhotoQualitySwitch}">
        <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
-        <local:FeatureStateButton x:Name="PhotoQualitySwitch" Content="高清照片" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="PhotoQualityToggled" Unchecked="PhotoQualityToggled" AutomationProperties.Name="高清照片"/>
-        <Button x:Name="PhotoQualityOptionsButton" Grid.Row="1" Tag="PhotoQuality" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=PhotoQualitySwitch}" BorderBrush="{Binding BorderBrush, ElementName=PhotoQualitySwitch}" AutomationProperties.Name="展开高清照片配置"/>
+        <local:FeatureStateButton x:Name="PhotoQualitySwitch" Content="AI照片修复" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="PhotoQualityToggled" Unchecked="PhotoQualityToggled" AutomationProperties.Name="AI照片修复" ToolTip="开启后自动修复照片目录中的新截图；展开可手动选择已有截图。原图保持不变。"/>
+        <Button x:Name="PhotoQualityOptionsButton" Grid.Row="1" Tag="PhotoQuality" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=PhotoQualitySwitch}" BorderBrush="{Binding BorderBrush, ElementName=PhotoQualitySwitch}" AutomationProperties.Name="展开AI照片修复配置"/>
        </Grid>
       </Border>
       <Border x:Name="GuidesTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,16,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=GuidesSwitch}" BorderBrush="{Binding BorderBrush, ElementName=GuidesSwitch}">
@@ -51,7 +45,6 @@
       <StackPanel><TextBlock Text="专业功能" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="可与任意滤镜组合，也可独立使用" Style="{StaticResource SecondaryText}" Margin="0,6,16,0"/></StackPanel>
       <ui:ToggleSwitch x:Name="ProfessionalSwitch" Grid.Column="1" IsEnabled="False" Checked="ProfessionalChanged" Unchecked="ProfessionalChanged" AutomationProperties.Name="启用专业功能" VerticalAlignment="Center"/>
      </Grid>
-     <Button Content="恢复专业调色默认值" Tag="Professional" Click="ResetAreaClicked" HorizontalAlignment="Right" Margin="0,12,0,0"/>
      <StackPanel x:Name="ProfessionalControls" IsEnabled="False">
       <Separator Margin="0,22"/>
       <StackPanel x:Name="MeteringControls">
@@ -143,7 +136,6 @@
        </UniformGrid>
        <TextBlock Text="沿圆环拖动调整，松开应用；双击或 Home 回零。方向键微调，Shift 加速，Esc 取消拖动。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,10"/>
        <TextBlock Text="0 为原始设置；饱和度 −100% 为黑白，明度向两端调整为黑或白。取景与保存照片共用设置，HSL 在曲线之前生效。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-       <Button x:Name="HslReset" Content="重置 HSL" Click="ResetHsl" HorizontalAlignment="Left" Margin="0,14,0,0"/>
       </StackPanel>
       <Separator Margin="0,22"/>
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
@@ -154,12 +146,15 @@
       </Grid>
       <local:ToneCurveEditor x:Name="CurveEditor" Height="260" Margin="0,16,0,0" AutomationProperties.Name="在 RGB 曲线上拖动新增控制点，Del 删除选中点，方向键微调，PageUp 或 PageDown 选择控制点"/>
       <TextBlock Text="在曲线任意位置按住并拖动即可加点；点击已有点后按 Del 删除，两端保留。每条曲线最多 32 点。拖动预览，松开应用至取景与照片；Esc 取消，方向键微调，PageUp / PageDown 选点。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,10,0,0"/>
-      <Button Content="重置当前曲线" Click="ResetCurve" HorizontalAlignment="Left" Margin="0,14,0,0"/>
-      <Button x:Name="ProfessionalReset" Content="重置专业参数" Click="ResetProfessional" HorizontalAlignment="Left" Margin="0,22,0,0"/>
      </StackPanel>
     </StackPanel>
    </Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="18"><StackPanel><TextBlock Text="运行状态" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock x:Name="StatusText" Text="请先选择游戏进程并开启注入相机。" TextWrapping="Wrap"/></StackPanel></Border>
+   <Border Style="{StaticResource SurfaceCard}" Padding="18"><StackPanel><TextBlock Text="运行状态" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock x:Name="StatusText" Text="请先选择游戏进程并开启注入相机。" TextWrapping="Wrap"/>
+    <StackPanel x:Name="RepairResultPanel" Margin="0,14,0,0"><TextBlock Text="AI照片修复 · 另存结果" FontWeight="SemiBold"/><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0"/><TextBlock Text="{Binding OutputPath}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+     <WrapPanel Margin="0,8,0,0"><Button Content="打开修复结果" Click="OpenRepairResultClick" Margin="0,0,8,0"/><Button Content="打开结果文件夹" Click="OpenRepairFolderClick"/></WrapPanel>
+     <TextBlock Text="AI只修复已保存的照片，不改变游戏取景；原图不被覆盖。" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
+    </StackPanel>
+   </StackPanel></Border>
    <TextBlock Text="实验功能 · 滤镜只处理场景，保留原生 UI；可与拍摄比例同时使用，照片不带框外高斯遮罩和构图线。新账号默认关闭。纯色背景支持原生录像，其他滤镜的录像兼容性尚待验证。" Style="{StaticResource SecondaryText}" FontSize="12"/>
    <Popup x:Name="FilterOptionsPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" Closed="FilterOptionsClosed">
     <Border x:Name="FilterOptionsCard" Width="380" Padding="20" CornerRadius="12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="FilterOptionsKeyDown">
@@ -183,16 +178,20 @@
        <TextBlock x:Name="FilterDescription" Text="保留原始画面，选择滤镜后可调节效果强度。" Style="{StaticResource SecondaryText}" FontSize="12"/>
       </StackPanel>
       <StackPanel x:Name="PhotoQualityOptions" Visibility="Collapsed">
-       <TextBlock Text="高清照片" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-       <TextBlock Text="独立于滤镜和专业功能，继续使用游戏内快门。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-     <TextBlock Text="照片渲染分辨率" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,8"/>
-     <ComboBox x:Name="PhotoResolutionPicker" IsEnabled="False" SelectionChanged="PhotoResolutionChanged" AutomationProperties.Name="照片渲染分辨率">
-      <ComboBoxItem Content="原生 1× · 只优化编码与细节"/><ComboBoxItem Content="高清 1.5× · 约 2.25 倍像素"/><ComboBoxItem Content="超清 2× · 约 4 倍像素（实验）"/>
-     </ComboBox>
-     <Grid Margin="0,20,0,0"><TextBlock Text="细节增强" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="DetailText" Text="35%" HorizontalAlignment="Right"/></Grid>
-     <Slider x:Name="DetailSlider" Minimum="0" Maximum="100" Value="35" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="20" IsEnabled="False" ValueChanged="DetailChanged" Margin="0,12,0,8" AutomationProperties.Name="照片细节增强"/>
-     <TextBlock Text="JPEG 质量 100；1.5× / 2× 仅在原生拍照时请求更大渲染目标，保存后沿用原生恢复流程，不放大已有图片。细节增强同步用于取景和照片，0% 关闭锐化。高分辨率会增加拍照耗时和显存开销；最高 8192 边长、约 1678 万像素，超出时保留原生尺寸。本机已验证 2× 输出 3840×2018；实际尺寸随窗口和比例变化，柔焦与低清素材仍可能限制细节。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
-     <TextBlock Text="画面细节仍受游戏渲染分辨率、景深和场景影响；窄幅比例裁切会减少像素。此项不改变游戏画质或录像，文件体积会增加。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+       <TextBlock Text="AI 照片修复 · 4×" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock Text="继续使用游戏内快门；开启后监听该账号照片目录。已有截图可手动选择，无需注入相机。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
+       <DockPanel Margin="0,14,0,8"><TextBlock Text="修复强度"/><TextBlock Text="{Binding Strength, StringFormat={}{0:P0}}" HorizontalAlignment="Right"/></DockPanel>
+       <Slider x:Name="RepairStrengthSlider" Minimum="0" Maximum="1" Value="{Binding Strength, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SmallChange="0.01" LargeChange="0.1" AutomationProperties.Name="AI修复强度"/>
+       <TextBlock Text="分块尺寸（像素）" Margin="0,14,0,6"/>
+       <ComboBox x:Name="RepairTilePicker" SelectedItem="{Binding TileSize, Mode=TwoWay}" AutomationProperties.Name="AI分块尺寸"/>
+       <TextBlock Text="重叠区（12–16 像素）" Margin="0,12,0,6"/>
+       <Slider Minimum="12" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Overlap, Mode=TwoWay}" AutomationProperties.Name="AI分块重叠"/>
+       <WrapPanel Margin="0,14,0,8"><Button Content="选择截图修复" Click="RepairPhotoClick" Margin="0,0,8,6"/><Button Content="取消修复" Click="CancelRepairClick" Margin="0,0,0,6"/></WrapPanel>
+       <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Height="5"/>
+       <TextBlock Text="{Binding Status}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+       <TextBlock Text="{Binding OutputPath}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
+       <Image Source="{Binding Preview}" MaxHeight="180" Stretch="Uniform" Margin="0,10,0,0"/>
+       <TextBlock Text="0% 为原图插值放大，100% 为完整 AI 效果。结果另存到原图旁的“AI修复”文件夹。UI 回贴接口已提供，尚未自动检测 UI 区域。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,10,0,0"/>
       </StackPanel>
       <StackPanel x:Name="GuidesOptions" Visibility="Collapsed">
        <TextBlock Text="构图线" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>

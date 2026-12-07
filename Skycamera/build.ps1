@@ -50,10 +50,10 @@ New-Item -ItemType Directory -Path $appStaging,$installStaging,$updaterStaging,$
 if ($LASTEXITCODE -ne 0) { throw "SkyCamera publish failed: $LASTEXITCODE" }
 & dotnet publish (Join-Path $PSScriptRoot 'HealthCheck/SkyCamera.HealthCheck.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory $versionArgument '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $appStaging --nologo
 if ($LASTEXITCODE -ne 0) { throw "Candidate health probe publish failed: $LASTEXITCODE" }
-foreach ($assembly in @('SkyCamera.dll','SkyCamera.UI.dll','SkyCamera.HealthCheck.dll','SkyCamera.Update.Client.dll','SkyCamera.Update.Contracts.dll','Sky.Camera.Contracts.dll','Sky.Camera.Core.dll','Sky.Camera.Application.dll','Sky.Camera.Services.dll')) {
+foreach ($assembly in @('SkyCamera.dll','SkyCamera.UI.dll','SkyCamera.HealthCheck.dll','SkyCamera.Update.Client.dll','SkyCamera.Update.Contracts.dll','Sky.Camera.Contracts.dll','Sky.Camera.Core.dll','Sky.Camera.Application.dll','Sky.Camera.Services.dll','Sky.Camera.Imaging.dll','Sky.Camera.ReShade.dll','Sky.Camera.Dlss5.dll')) {
     Assert-SkyCameraAssemblyVersion (Join-Path $appStaging $assembly) $cameraVersion
 }
-foreach ($document in @('README.md','CHANGELOG.md','COMPATIBILITY.md','VERSIONING.md')) {
+foreach ($document in @('README.md','CHANGELOG.md','COMPATIBILITY.md','VERSIONING.md','IMAGE_REPAIR.md','DLSS5.md')) {
     (Get-Content -LiteralPath (Join-Path $PSScriptRoot $document) -Raw).Replace('{{VERSION}}', $cameraVersion) |
         Set-Content -LiteralPath (Join-Path $appStaging $document) -Encoding utf8 -NoNewline
 }

@@ -6,22 +6,25 @@
   <StackPanel Margin="28,16,28,24">
    <TextBlock Text="设置" FontSize="30" FontWeight="SemiBold"/>
    <TextBlock Text="应用外观、快捷键、调试日志、脚本与媒体目录及版本信息。" Style="{StaticResource SecondaryText}" Margin="0,8,0,24"/>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20"><StackPanel>
-    <TextBlock Text="Config 用户配置" FontSize="18" FontWeight="SemiBold"/>
-    <TextBlock Text="自动保存滤镜、专业调色、高清照片、帧率与运镜参数。重新启动后恢复参数；注入和功能开关仍需手动开启。外观、快捷键、媒体目录沿用各自保存设置。" Style="{StaticResource SecondaryText}" Margin="0,10,0,12"/>
-    <TextBox x:Name="ConfigPathText" IsReadOnly="True" AutomationProperties.Name="Config 保存路径"/>
-    <WrapPanel Margin="0,8,0,0"><Button Content="打开 Config" Click="OpenConfigClicked"/><Button Content="导出配置" Click="ExportConfigClicked" Margin="8,0,0,0"/><Button Content="导入配置" Click="ImportConfigClicked" Margin="8,0,0,0"/></WrapPanel>
+   <Border x:Name="UserConfigCard" Style="{StaticResource SurfaceCard}" Padding="20"><StackPanel>
+    <TextBlock x:Name="UserConfigTitle" Text="用户配置" FontSize="18" FontWeight="SemiBold"/>
+    <TextBlock Text="自动保存滤镜、专业调色、AI修复强度、ReShade调优、帧率与运镜参数。重新启动后恢复参数；注入和功能开关仍需手动开启。外观、快捷键、媒体目录沿用各自保存设置。" Style="{StaticResource SecondaryText}" Margin="0,10,0,12"/>
+    <TextBox x:Name="ConfigPathText" IsReadOnly="True" AutomationProperties.Name="用户配置保存路径"/>
+    <WrapPanel Margin="0,8,0,0"><Button Content="打开配置目录" Click="OpenConfigClicked"/><Button Content="导出配置" Click="ExportConfigClicked" Margin="8,0,0,0"/><Button Content="导入配置" Click="ImportConfigClicked" Margin="8,0,0,0"/></WrapPanel>
     <TextBlock Text="新版可读取旧配置；新版导出的文件不可由旧版读取。导入前请关闭所有账号的注入。人物目标、机位与轨迹不包含在此配置中，轨迹请使用 .skyroute 分享。" Style="{StaticResource SecondaryText}" Margin="0,10,0,0"/>
     <TextBlock x:Name="ConfigNoticeText" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
-    <WrapPanel Margin="0,12,0,0">
+    <TextBlock Text="恢复默认值" FontWeight="SemiBold" Margin="0,16,0,0"/>
+    <WrapPanel Margin="0,8,0,0">
      <ComboBox x:Name="ResetConfigArea" SelectedIndex="0" MinWidth="170" AutomationProperties.Name="恢复默认值的功能区域">
-      <ComboBoxItem Content="全部 Config 参数"/><ComboBoxItem Content="相机增强"/><ComboBoxItem Content="拍摄比例与滤镜"/>
-      <ComboBoxItem Content="专业调色"/><ComboBoxItem Content="高清照片"/><ComboBoxItem Content="构图线"/>
+      <ComboBoxItem Content="全部用户配置参数"/><ComboBoxItem Content="相机增强"/><ComboBoxItem Content="拍摄比例与滤镜"/>
+      <ComboBoxItem Content="专业调色"/><ComboBoxItem Content="AI照片修复"/><ComboBoxItem Content="构图线"/>
       <ComboBoxItem Content="画面表现"/><ComboBoxItem Content="手动运镜"/>
+      <ComboBoxItem Content="HSL 色彩"/><ComboBoxItem Content="RGB 总明度曲线"/>
+      <ComboBoxItem Content="红通道曲线"/><ComboBoxItem Content="绿通道曲线"/><ComboBoxItem Content="蓝通道曲线"/>
      </ComboBox>
-     <Button Content="恢复默认值" Click="ResetConfigClicked" Margin="8,0,0,0"/>
+     <Button x:Name="ResetConfigButton" Content="恢复默认值" Click="ResetConfigClicked" Margin="8,0,0,0"/>
     </WrapPanel>
-    <TextBlock Text="仅恢复选定区域的参数并关闭对应效果，保留轨迹、关键帧、机位、目录和快捷键；其他账号不受影响。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
+    <TextBlock Text="各功能的默认值统一在此恢复。恢复区域默认值会关闭对应效果；单独恢复 HSL 或曲线仅重置所选参数。保留轨迹、关键帧、机位、目录和快捷键，其他账号不受影响。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
    </StackPanel></Border>
    <Border Style="{StaticResource SurfaceCard}" Padding="20"><Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -44,11 +47,14 @@
       <TextBlock Text="自定义快捷键" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
       <Button x:Name="ClearHotkeysButton" Grid.Column="1" Content="全部清空" Click="ClearHotkeysClicked" Margin="12,0,0,0" AutomationProperties.Name="清空全部快捷键"/>
      </Grid>
-     <TextBlock Text="默认均为空。点击快捷键输入框后按下单键或 Ctrl / Alt / Shift 组合键，立即保存；Esc 取消，Backspace 或右侧清除按钮取消绑定。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+     <TextBlock Text="新增自定义绑定默认留空。可搜索相机、滤镜、画面、动作、环绕、机位及关键帧操作。点击快捷键输入框后按下单键或 Ctrl / Alt / Shift 组合键，立即保存；Esc 取消，Backspace 或右侧清除按钮取消绑定。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
      <TextBlock Text="已有固定按键的功能，自定义后仅新键生效；清除自定义后恢复默认按键。镜头旋转方向与回正可分别修改，按住旋转仍连续生效。其他操作按住不连发；父功能关闭时子项沿用禁用状态。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
      <TextBlock Text="在工具或当前所选游戏位于前台时响应；工具内编辑文字或操作下拉框、滑杆时暂停快捷键。镜头旋转按键仅在对应游戏位于前台时响应。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
      <TextBlock Text="建议使用组合键，避免与游戏原生按键重叠；游戏内输入聊天时请留意已设置的单键。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
      <TextBlock x:Name="HotkeyNotice" Text="尚未设置快捷键。" TextWrapping="Wrap" Margin="0,12,0,8" AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock Text="搜索功能 / 分组" Margin="0,12,0,0"/>
+     <TextBox x:Name="HotkeySearch" TextChanged="HotkeySearchChanged" Margin="0,8,0,8" ToolTip="按功能名或分组搜索快捷键" AutomationProperties.Name="搜索快捷键功能"/>
+     <TextBlock x:Name="HotkeySearchStatus" Style="{StaticResource SecondaryText}" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
      <StackPanel x:Name="HotkeyGroups"/>
     </StackPanel>
    </Border>

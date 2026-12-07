@@ -41,8 +41,8 @@ internal static partial class Program
         Check(camera.Routes.Route.Points.Length==0&&camera.Routes.Route.Target==null&&picker.Items.Count==3&&native.Switches==0&&native.RouteStarts==0,"new track is empty and switching or editing tracks never teleports the live camera");
         trackName.Text="开场环绕";Click("RouteTrackRenameButton");Check(camera.Routes.Notice.Contains("重复")&&camera.RouteTracks.Items.Single(t=>t.Id==blank).Name!="开场环绕","duplicate track names are rejected without changing saved tracks");
         trackName.Text="收尾推进";Click("RouteTrackRenameButton");Click("RouteTrackDeleteButton");
-        Check(picker.Items.Count==2&&camera.RouteTracks.CanUndo,"deleting a track exposes a reversible recovery action");Click("RouteTrackUndoButton");
-        Check(picker.Items.Count==3&&camera.RouteTracks.Selected==blank&&trackName.Text=="收尾推进"&&!camera.RouteTracks.CanUndo,"undo restores the deleted named track and selection");
+        Check(picker.Items.Count==2&&camera.RouteHistory.CanUndo,"deleting a track exposes a reversible recovery action");Click("RouteUndoButton");
+        Check(picker.Items.Count==3&&camera.RouteTracks.Selected==blank&&trackName.Text=="收尾推进"&&camera.RouteHistory.CanRedo,"undo restores the deleted named track and selection and permits redo");
         Pick(clone);var cloneSelected=camera.Routes.Selected;Click("RoutePlayButton");await Wait(()=>!camera.Routes.Busy&&camera.Routes.Progress.Active);
         Check(ReferenceEquals(native.LastRoute,copied)&&native.LastRoute.Points[0].Pose.Roll==1.2f&&!native.RotationAtStart,"playback receives only the selected track and suspends independent rotation before the first route frame");
         await Wait(()=>!native.Rotation.Enabled);Check(!picker.IsEnabled&&!camera.RouteTracks.CanEdit,"playback suppresses independent roll and gates track switching");

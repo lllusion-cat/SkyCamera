@@ -5,8 +5,6 @@
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="28,16,28,24">
    <TextBlock Text="相机增强" FontSize="30" FontWeight="SemiBold"/>
-   <Button Content="恢复本区默认值" Click="ResetEnhancementClicked" HorizontalAlignment="Right"/>
-   <TextBlock x:Name="ResetNoticeText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
    <TextBlock Text="点击功能按钮启用或关闭；按钮底部的展开条可打开子项配置，点击菜单外部收起。" Style="{StaticResource SecondaryText}" Margin="0,8,0,24"/>
    <Border Style="{StaticResource SurfaceCard}" Padding="20">
     <StackPanel>

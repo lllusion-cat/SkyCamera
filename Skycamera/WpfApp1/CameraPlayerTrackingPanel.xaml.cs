@@ -11,7 +11,6 @@ public partial class CameraPlayerTrackingPanel : UserControl
     private CameraPlayerTrackOwner _owner;
     private bool _updating=true;
     private string? _selected;
-    private InfiniteEnergy.GameProcessIdentity? _target;
     internal CameraPlayerTrackingPanel(CameraPage session,CameraPlayerTrackOwner owner) : this() => Connect(session,owner);
     public CameraPlayerTrackingPanel(){InitializeComponent();}
     internal void Connect(CameraPage session,CameraPlayerTrackOwner owner)
@@ -24,18 +23,14 @@ public partial class CameraPlayerTrackingPanel : UserControl
         {
             bool editor=_owner==CameraPlayerTrackOwner.Route;
             FollowPicker.Visibility=TrackButton.Visibility=editor?Visibility.Collapsed:Visibility.Visible;
-            HelpText.Text=editor?"仅配置当前关键帧的出发段，修改后自动保存。0 为脚部基准，可按体型微调；人物离场或重启后需重新选择。"
-                :"与关键帧运镜共用人物列表；播放轨迹时关闭手动追踪。0 为脚部基准，可按体型微调；临时名称随离场清除。";
+            HelpText.Text=editor?"仅配置当前关键帧的出发段，按 UID 锁定并自动保存。目标离场时不可播放，回来后重新识别；0 为脚部基准。"
+                :"与关键帧运镜共用人物列表；播放轨迹时关闭手动追踪。0 为脚部基准，可按体型微调。名单与昵称由演员列表统一管理。";
             var s=_session.PlayerPanel(_owner);
-            bool selectChanged=_selected!=s.Choice.Identity || _target!=_session.CurrentTarget;
-            _target=_session.CurrentTarget;
             if(!ReferenceEquals(PlayerPicker.ItemsSource,s.Rows))PlayerPicker.ItemsSource=s.Rows;
             PlayerPicker.SelectedItem=s.Rows.FirstOrDefault(r=>r.Entry.SessionIdentity==s.Choice.Identity);
             _selected=s.Choice.Identity;
             var selected=s.Rows.FirstOrDefault(r=>r.Entry.SessionIdentity==_selected);
-            if(selectChanged || !AliasInput.IsKeyboardFocusWithin)AliasInput.Text=selected?.Name??"";
-            FetchButton.IsEnabled=s.CanEdit;PlayerPicker.IsEnabled=s.CanEdit;
-            RenameButton.IsEnabled=AliasInput.IsEnabled=s.CanEdit&&selected!=null;
+            PlayerPicker.IsEnabled=s.CanEdit;
             HeightSlider.Maximum=CameraPlayerGeometry.HeightFromFeet(CameraPlayerGeometry.MaximumHeight);
             HeightSlider.Value=CameraPlayerGeometry.HeightFromFeet(s.Choice.Height);HeightSlider.IsEnabled=s.CanEdit;
             HeightText.Text=$"注视高度 · 距脚部 {HeightSlider.Value:0.00} 游戏单位";
@@ -46,8 +41,6 @@ public partial class CameraPlayerTrackingPanel : UserControl
         }
         finally{_updating=false;}
     }
-    private void FetchClicked(object sender,RoutedEventArgs e)=>_session?.FetchPlayers();
-    private void RenameClicked(object sender,RoutedEventArgs e)=>_session?.RenamePlayer(_owner,AliasInput.Text);
     private void PlayerChanged(object sender,SelectionChangedEventArgs e)
     {if(!_updating)_session?.SelectPlayer(_owner,(PlayerPicker.SelectedItem as CameraPlayerRow)?.Entry.SessionIdentity);}
     private void FollowChanged(object sender,SelectionChangedEventArgs e)=>Configure();

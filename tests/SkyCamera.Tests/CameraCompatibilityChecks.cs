@@ -6,6 +6,23 @@ using InfiniteEnergy.Camera;
 
 internal static class CameraCompatibilityChecks
 {
+    // 与生产开屏使用同一检测入口，只打开 QUERY_INFORMATION | VM_READ 句柄。
+    internal static int VerifyProcess(int pid, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        try {
+            using var process = Process.GetProcessById(pid);
+            var target = GameProcessIdentity.Capture(process);
+            var report = CameraCompatibilityChecker.Check(target);
+            File.WriteAllText(Path.Combine(folder,"compatibility-live.json"),System.Text.Json.JsonSerializer.Serialize(
+                new { target.ProcessId, target.CreatedFileTime, report, Writes = false },new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            foreach(var item in report.Interfaces)Console.WriteLine($"{(item.Passed?"PASS":"FAIL")} {item.Id}: {item.Name}: {item.Reason}");
+            return report.Passed ? 0 : 1;
+        } catch(Exception ex) {
+            File.WriteAllText(Path.Combine(folder,"error.json"),System.Text.Json.JsonSerializer.Serialize(new {Error=ex.Message,Writes=false}));
+            Console.Error.WriteLine(ex.Message);return 1;
+        }
+    }
     // Optional read-only diagnostic against an installed image; never launches
     // the game or writes to it. Heap/object checks are covered by the fixture.
     internal static int VerifyInstalledImage(string imagePath)
@@ -93,11 +110,14 @@ internal static class CameraCompatibilityChecks
         var fixture=new Fixture();
         CompatibilityReport Validate()=>new CameraCompatibilityChecker(Fixture.Module,fixture.Read,fixture.Range,_=>{}).Validate("unrecognized");
         var pass=Validate();
-        check(pass.Passed&&pass.Interfaces.Length==11,"all production interfaces pass independent memory fixture");
+        check(pass.Passed&&pass.Interfaces.Length==16&&pass.Interfaces.Length==CameraCompatibilityChecker.InterfaceCount,"all production interfaces pass independent memory fixture");
+        check(pass.Interfaces.Select(i=>i.Id).SequenceEqual(new[]{"actor","camera","capture","drone","hover","motion","photo","players","players-uid","recording","render","resources","rotation","skating-animation","skating-model","skating-physics"}),
+            "startup registry includes all sixteen interface groups in stable order");
         foreach(var (id,rva) in new (string,long)[]{("camera",CameraHookCode.Site),("motion",0x1938675),
             ("drone",CameraDroneGate.Readers[0].Item1),("hover",CameraDroneDetachController.Site),
             ("photo",CameraAspectHookCode.RequestSite),("render",CameraSceneController.BindSite),
-            ("recording",CameraRecordingHookCode.FpsSite),("rotation",CameraRotationHookCode.Site),("players",0x1BB71F0)})
+            ("recording",CameraRecordingHookCode.FpsSite),("rotation",CameraRotationHookCode.Site),("players",0x1BB71F0),
+            ("players-uid",ScenePlayerDataReader.UidDecodeSite),("capture",0x1FE5AA0)})
         {
             long address=Fixture.Module+rva;byte old=fixture.Data[address];fixture.Data[address]^=0xFF;
             var report=Validate();check(!report.Passed&&report.Interfaces.Single(i=>i.Id==id).Passed==false,
@@ -105,6 +125,50 @@ internal static class CameraCompatibilityChecks
             fixture.Denied=address;report=Validate();
             check(!report.Interfaces.Single(i=>i.Id==id).Passed,"non-executable interface rejected: "+id);fixture.Denied=0;
         }
+        foreach(var site in CameraSkatingController.Sites)
+        {
+            string id=site.Kind switch {
+                CameraSkatingController.Kind.PhysicsMotion=>"skating-physics",
+                CameraSkatingController.Kind.ModelHeight=>"skating-model",
+                _=>"skating-animation"
+            };
+            long address=Fixture.Module+site.Rva;byte old=fixture.Data[address];fixture.Data[address]^=0xFF;
+            check(!Validate().Interfaces.Single(i=>i.Id==id).Passed,$"startup rejects changed skating {site.Kind} at {site.Rva:X}");
+            fixture.Data[address]=old;fixture.Denied=address;
+            check(!Validate().Interfaces.Single(i=>i.Id==id).Passed,$"startup rejects unreadable skating {site.Kind} at {site.Rva:X}");
+            fixture.Denied=0;
+        }
+        foreach(var (rva,_) in CameraSkatingController.DependencyAnchors)
+        {
+            long address=Fixture.Module+rva;byte old=fixture.Data[address];fixture.Data[address]^=0xFF;
+            check(!Validate().Interfaces.Single(i=>i.Id=="skating-animation").Passed,$"startup rejects changed skating dependency at {rva:X}");
+            fixture.Data[address]=old;
+        }
+        fixture.Put(Fixture.Player+0xB930,[0]);
+        check(!Validate().Interfaces.Single(i=>i.Id=="players-uid").Passed,"startup rejects inactive local UID");
+        fixture.Put(Fixture.Player+0xB930,[1]);
+        var identity=fixture.Read(Fixture.Player+0xB934,16);
+        uint uidKey=unchecked((uint)(Fixture.Player+0xB934));
+        for(int i=0;i<4;i++)fixture.Put(Fixture.Player+0xB934+i*4,BitConverter.GetBytes(uidKey));
+        check(!Validate().Interfaces.Single(i=>i.Id=="players-uid").Passed,"startup rejects decoded empty UID");
+        fixture.Put(Fixture.Player+0xB934,identity);
+        int uidReads=0;
+        var changingUid=new CameraCompatibilityChecker(Fixture.Module,(at,size)=>{
+            var bytes=fixture.Read(at,size);
+            if(at==Fixture.Player+0xB930&&size==20&&++uidReads==2)bytes[4]^=1;
+            return bytes;
+        },fixture.Range,_=>{}).Validate("future");
+        check(!changingUid.Interfaces.Single(i=>i.Id=="players-uid").Passed,"startup rejects UID changing during observation");
+        fixture.Put(0x290002F18,[2]);
+        check(!Validate().Interfaces.Single(i=>i.Id=="capture").Passed,"startup rejects invalid native recording flag");
+        fixture.Put(0x290002F18,[0]);
+        fixture.Put(Fixture.Backend+0x1020,BitConverter.GetBytes(65537));
+        check(!Validate().Interfaces.Single(i=>i.Id=="capture").Passed,"startup rejects unbounded capture texture pool");
+        fixture.Put(Fixture.Backend+0x1020,BitConverter.GetBytes(0));
+        check(Validate().Interfaces.Single(i=>i.Id=="capture").Passed,"startup permits empty capture pool without requiring a photograph");
+        fixture.Put(Fixture.Module+0x24D0228,BitConverter.GetBytes(Fixture.Module+0x1FE4F08));
+        check(!Validate().Interfaces.Single(i=>i.Id=="capture").Passed,"startup rejects native capture vtable mismatch");
+        fixture.Put(Fixture.Module+0x24D0228,BitConverter.GetBytes(Fixture.Module+0x1FE4F00));
         fixture.Put(Fixture.Player+0xB930,[0]);
         check(!Validate().Interfaces.Single(i=>i.Id=="actor").Passed,"local avatar ownership mismatch rejected");
         fixture.Put(Fixture.Player+0xB930,[1]);fixture.Put(Fixture.Position,BitConverter.GetBytes(float.NaN));
@@ -118,21 +182,21 @@ internal static class CameraCompatibilityChecks
         check(!resourceFailure.Passed&&resourceFailure.Interfaces.Single(i=>i.Id=="resources").Reason.Contains("Tonemap_movie"),
             "resource ABI failure is reported separately before injection");
         var partial=new CameraCompatibilityChecker(Fixture.Module,(_,_)=>[],fixture.Range,_=>{}).Validate("future");
-        check(!partial.Passed&&partial.Interfaces.Count(i=>!i.Passed)==10,"short reads become named failures without crashing");
+        check(!partial.Passed&&partial.Interfaces.Count(i=>!i.Passed)==CameraCompatibilityChecker.InterfaceCount-1,"short reads become named failures without crashing");
 
-        using var self=Process.GetCurrentProcess();var identity=GameProcessIdentity.Capture(self);
-        using var memory=new CompatibilityMemory(identity);
+        using var self=Process.GetCurrentProcess();var processIdentity=GameProcessIdentity.Capture(self);
+        using var memory=new CompatibilityMemory(processIdentity);
         check(memory.Read(memory.Module,2).SequenceEqual(new byte[]{0x4D,0x5A}),"read-only process discovery reads module header");
         memory.RequireRange(memory.Module,2,false);
         Reject<InvalidDataException>(()=>memory.RequireRange(memory.Module,2,true),"data page is not accepted as executable interface");
         Reject<InvalidDataException>(()=>memory.RequireRange(memory.Module-8,8,false),"interface range must belong to main module");
         check(memory.ExecutableRanges().Length>0,"discovery enumerates committed executable module regions");
-        var wrong=identity with{CreatedFileTime=identity.CreatedFileTime+1};
+        var wrong=processIdentity with{CreatedFileTime=processIdentity.CreatedFileTime+1};
         bool denied=false;try{using var invalid=new CompatibilityMemory(wrong);}catch{denied=true;}
         check(denied,"read-only discovery rejects reused process identity");
-        var unavailable=CameraCompatibilityChecker.Check(identity with{ProcessId=int.MaxValue});
+        var unavailable=CameraCompatibilityChecker.Check(processIdentity with{ProcessId=int.MaxValue});
         check(!unavailable.Passed&&unavailable.Interfaces.Single().Id=="process","missing process produces usable failure report");
-        using var controller=new CameraController(identity);
+        using var controller=new CameraController(processIdentity);
         Reject<CompatibilityException>(()=>controller.Inject(default),"production controller rejects incompatible self image safely");
         check(controller.Compatibility?.Passed==false,"production controller retains named rejection report");
         check(typeof(CameraController).GetField("_memory",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(controller)==null,
@@ -155,8 +219,10 @@ internal static class CameraCompatibilityChecks
         internal void Range(long at,int size,bool execute){if(Denied>=at&&Denied<at+size)throw new InvalidDataException("permission denied");}
         internal Fixture()
         {
-            foreach(string name in new[]{"RenderAnchors","RecordingAnchors"})
+            foreach(string name in new[]{"RenderAnchors","RecordingAnchors","CaptureAnchors"})
                 foreach(var (rva,hex) in ((long,string)[])typeof(CameraCompatibilityChecker).GetField(name,BindingFlags.NonPublic|BindingFlags.Static).GetValue(null))A(rva,hex);
+            foreach(var site in CameraSkatingController.Sites)Put(Module+site.Rva,site.Original);
+            foreach(var (rva,hex) in CameraSkatingController.DependencyAnchors)A(rva,hex);
             foreach(var (rva,hex) in CameraDroneOwnershipReader.Fingerprints)A(rva,hex);
             foreach(var (rva,hex) in CameraDroneGate.Readers)A(rva,hex);
             foreach(var (at,bytes) in new (long,byte[])[]{(CameraHookCode.Site,CameraHookCode.Original),
@@ -185,6 +251,7 @@ internal static class CameraCompatibilityChecks
             A(0xFA4F9,"C5FA2C86E0000000488B8EA0000000448B8EAC000000");
             A(0x1929CF9,"C5FC108680010000C5FC1180F0000000");A(0x1929EC4,"E8D73671FE");A(0x1929EFB,"E8603771FE");
             A(0x1BB71F0,"554889E50FB781E00A010083E0186683F8080F94C05DC3");A(0x1BAC6B4,"4981C4600D01004981FCA04A4200");
+            A(ScenePlayerDataReader.UidDecodeSite,ScenePlayerDataReader.UidDecodeCode);
             A(0x1BB1D00,"554889E54885D20F8426010000488B81D04A4200");A(CameraSubjectStencilExperiment.Site-8,"B8010000000F44C2");
             A(0x1FD678E,"4889DA4D89F1C5F877");
             var layout=CameraGameLayout.Create();Q(Module+layout.ContextGlobal,Context);Q(Context,Module+layout.ContextVtable);
@@ -195,6 +262,10 @@ internal static class CameraCompatibilityChecks
             Q(Context+0x878,0x250000000);Q(Context+0x1C0,0x260000000);Q(0x260001840,Backend);
             Q(Module+0x4868340,Backend);Q(Backend,Module+0x24D6560);Put(Backend+0xF40,BitConverter.GetBytes(10));
             Q(Backend+0xF48,0x270000000);Q(Backend+0xF50,0x280000000);
+            uint key=unchecked((uint)(Player+0xB934));
+            for(int i=0;i<4;i++)Put(Player+0xB934+i*4,BitConverter.GetBytes(0x11111111u^key));
+            Q(Context+0x78,0x290000000);Q(0x290000000,Module+0x24D0000);
+            Q(Module+0x24D0228,Module+0x1FE4F00);Q(Module+0x24D02D0,Module+0x1FE5AA0);
         }
     }
 }

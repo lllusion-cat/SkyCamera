@@ -12,6 +12,12 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     Task<bool> Sky.Camera.Contracts.IShutdownParticipant.StopAsync() => StopAsync();
     private sealed class Workspace(GameProcessIdentity target)
     {
+        internal readonly ImageRepairViewModel ImageRepair = new();
+        internal Sky.Camera.ReShade.ReShadeController? ReShade;
+        internal Sky.Camera.ReShade.ReShadeSettings ReShadePreferences = new();
+        internal Task ReShadeDeployment = Task.CompletedTask;
+        internal CancellationTokenSource? ReShadeInstallCancellation;
+        internal Sky.Camera.ReShade.ReShadeInstallProgress ReShadeInstallProgress = new("");
         internal readonly CompatibilityViewModel Compatibility = new();
         internal readonly GameProcessIdentity Target = target;
         internal string Status = "未注入 · 进入游戏相机后开启注入即可操作";
@@ -36,6 +42,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal volatile CameraMotion Motion = CameraMotion.Default;
         internal volatile CameraRotation Rotation = CameraRotation.Default;
         internal readonly CameraPlayerTrackingSession Players = new();
+        internal CameraActorRoster Actors = new();
         internal volatile CameraSubjectRequest SubjectRequest = new();
         internal string[] SubjectIdentities=Array.Empty<string>();
         internal bool SubjectLocked,SubjectActive;
@@ -44,9 +51,9 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal int FetchPlayersRequested;
         internal bool PlayerListRequested;
         internal long NextPlayerRead;
-        internal string PlayerNotice="点击获取当前场景人物；两处设置共用同一列表。";
+        internal string PlayerNotice="开启注入后自动同步演员列表。";
         internal bool PlayerTrackingActive;
-        internal volatile bool RoutePreviewPlayers, ManualPreviewPlayers, ManualPreviewVisible;
+        internal volatile bool RoutePreviewPlayers, ManualPreviewPlayers, ManualPreviewVisible, ActorsPreviewVisible;
         internal volatile bool ShowWorldRoute,ShowWorldCameras;
         internal volatile CameraOrbit Orbit=new();
         internal CameraOrbitProgress OrbitProgress=new();
@@ -80,7 +87,9 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal CameraRouteLibrary RouteLibrary=CameraRouteLibrary.Create();
         internal CameraRoute Route=>RouteLibrary.Current.Route;
         internal string TrackName="轨迹 1";
-        internal (CameraRouteTrack Track,int Index)? DeletedTrack;
+        internal readonly CameraEditHistory<CameraRouteLibrary> RouteHistory=new(SameRouteLibrary);
+        internal object? RouteEditSource,RouteEditGroup;
+        internal long RouteHistoryRevision;
         internal CameraRouteProgress RouteProgress=new();
         internal Guid? SelectedRoute;
         internal string RouteName="关键帧 1",RouteNotice="按顺序记录无人机关键帧，至少两个点即可试播。",RouteLoadError="";
@@ -292,6 +301,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     public CameraPage() { InitializeComponent(); PageScrolling.Attach((ScrollViewer)Content); RefreshFeatureOptions(); }
     internal void Select(GameProcessIdentity? target)
     {
+        EndRouteEditGroup();
         SkyCameraDebug.Record("account.selected", new { Previous = _workspace?.Target, Target = target });
         SkyCameraDebug.Watch(target);
         FeatureOptionsPopup.IsOpen = false;
@@ -303,13 +313,18 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
             if (!_workspaces.TryGetValue(key, out _workspace))
             {
                 _workspaces[key] = _workspace = new(target);
+                _workspace.Actors=CreateActorRoster();
                 LoadPreferences(_workspace);
+                _workspace.ImageRepair.PropertyChanged += (_, e) => {
+                    if (e.PropertyName is nameof(ImageRepairViewModel.Strength) or nameof(ImageRepairViewModel.TileSize) or nameof(ImageRepairViewModel.Overlap)) ObservePreferences();
+                };
                 try { _workspace.ShotStore = CreateShotStore(target); _workspace.Shots = _workspace.ShotStore.Load(); }
                 catch (Exception ex) { _workspace.ShotLoadError = "机位文件读取失败，原文件已保留：" + ex.Message; }
                 try{_workspace.RouteStore=CreateRouteStore(target);_workspace.RouteLibrary=_workspace.RouteStore.LoadLibrary();LoadTrackSelection(_workspace);}
                 catch(Exception ex){_workspace.RouteLoadError="路线文件读取失败，原文件已保留："+ex.Message;}
             }
         }
+        if (_workspace != null) EnsureReShade(_workspace);
         Refresh();
     }
     private void Refresh()
@@ -501,7 +516,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         }
         finally
         {
-            await Dispatcher.InvokeAsync(()=>{workspace.Players.Clear();ClearSubject(workspace,"注入已关闭；重新获取并锁定人物后可使用。");PublishPlayerRequest(workspace);workspace.PlayerListRequested=false;workspace.SpatialPose=null;workspace.FocusPoint=null;});
+            await Dispatcher.InvokeAsync(()=>{workspace.Players.Clear();workspace.Actors.ClearPresence();ClearSubject(workspace,"注入已关闭；重新获取并锁定人物后可使用。");PublishPlayerRequest(workspace);workspace.PlayerListRequested=false;workspace.SpatialPose=null;workspace.FocusPoint=null;});
             Interlocked.Exchange(ref workspace.PendingShot, null); workspace.ShotBusy = false;
             Interlocked.Exchange(ref workspace.PendingRoute,null);workspace.RouteBusy=workspace.RouteStarting=false;
             Interlocked.Exchange(ref workspace.PendingOrbit,0);workspace.OrbitBusy=false;workspace.OrbitProgress=new();
@@ -574,9 +589,15 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     {
         FlushConfig();
         _stopping = true;
-        foreach (var workspace in _workspaces.Values) workspace.Cancellation?.Cancel();
+        await DrainDlss5Async();
+        await _unboundImageRepair.StopAsync();
+        foreach (var workspace in _workspaces.Values) { workspace.Cancellation?.Cancel(); workspace.ReShadeInstallCancellation?.Cancel(); }
         foreach (var workspace in _workspaces.Values)
         {
+            try { await workspace.ReShadeDeployment; }
+            catch (Exception ex) { SkyCameraDebug.Exception("reshade.deploy-failed", ex, workspace.Target); }
+            await workspace.ImageRepair.StopAsync();
+            if (workspace.ReShade != null) { await workspace.ReShade.DisposeAsync(); workspace.ReShade = null; }
             await StopWorkspaceAsync(workspace);
             try{await workspace.MonitorPending;await ReleaseMonitorAsync(workspace);}
             catch(Exception ex){workspace.MonitorNotice="监视释放失败，请再次关闭重试："+ex.Message;}

@@ -684,6 +684,14 @@ internal static class CameraSceneShader
         int firstFunction = output.FindIndex(i => i.Op == 54);
         output.InsertRange(firstFunction, declarations); output.AddRange(functions); header[3] = next;
         if (annotations.Count != 0) output.InsertRange(output.FindIndex(i => i.Op is >= 19 and <= 39), annotations);
+        // SPIR-V 标准调试元数据：让 ReShade 在原生拍摄管线被本程序调色/裁切后仍能
+        // 识别它对应的已校验源文件。不会改变着色器执行或资源接口。
+        string identity = "SkyCamera.SourceSHA256=" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(source));
+        byte[] identityBytes = System.Text.Encoding.ASCII.GetBytes(identity + "\0");
+        Array.Resize(ref identityBytes, (identityBytes.Length + 3) & ~3);
+        var identityWords = new uint[identityBytes.Length / 4]; Buffer.BlockCopy(identityBytes, 0, identityWords, 0, identityBytes.Length);
+        int debugEnd = output.FindIndex(i => i.Op == 71 || i.Op is >= 19 and <= 39);
+        output.Insert(debugEnd, new(330, identityWords));
         using var stream = new MemoryStream(); using var writer = new BinaryWriter(stream);
         foreach (uint word in header) writer.Write(word);
         foreach (var ins in output) { writer.Write((uint)((ins.A.Length + 1) << 16) | (uint)ins.Op); foreach (uint word in ins.A) writer.Write(word); }

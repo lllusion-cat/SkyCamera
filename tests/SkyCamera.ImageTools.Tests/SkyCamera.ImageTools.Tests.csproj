@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><PlatformTarget>x64</PlatformTarget><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+ <ItemGroup>
+  <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Imaging/Sky.Camera.Imaging.csproj"/>
+  <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.ReShade/Sky.Camera.ReShade.csproj"/><ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Services/Sky.Camera.Services.csproj"/>
+  <Content Include="../../Skycamera/WpfApp1/Assets/Models/*" Link="Assets/Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+ </ItemGroup>
+ <Target Name="BuildProtocolFixture" BeforeTargets="Build">
+  <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)../../Skycamera/ReShade/build-addon.ps1&quot;" />
+  <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)../../Skycamera/ReShade/build-addon.ps1&quot; -ProtocolFixture -OutputDirectory &quot;$(TargetDir).&quot;" />
+  <Copy SourceFiles="$(MSBuildThisFileDirectory)../../Skycamera/ReShade/bin/SkyCamera.ReShade.addon64" DestinationFolder="$(TargetDir)" />
+ </Target>
+</Project>

@@ -3,15 +3,11 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:WpfApp1">
  <StackPanel>
   <DockPanel Margin="0,4,0,8">
-   <Button x:Name="FetchButton" DockPanel.Dock="Right" Content="获取" Padding="9,4" Click="FetchClicked"/>
-   <TextBlock Text="空间人物列表" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   <TextBlock Text="演员列表中的人物" FontWeight="SemiBold" VerticalAlignment="Center"/>
   </DockPanel>
   <ComboBox x:Name="PlayerPicker" DisplayMemberPath="Display"
    SelectionChanged="PlayerChanged" AutomationProperties.Name="选择追踪人物"/>
-  <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <TextBox x:Name="AliasInput" MaxLength="40" MinWidth="30" AutomationProperties.Name="人物临时名称"/>
-   <Button x:Name="RenameButton" Grid.Column="1" Content="命名" Padding="8,4" Margin="6,0,0,0" Click="RenameClicked"/>
-  </Grid>
+  <TextBlock Text="名单自动同步；请在“演员列表”中管理昵称与显示设置。" Style="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
   <TextBlock x:Name="HeightText" Margin="0,8,0,2"/>
   <Slider x:Name="HeightSlider" Minimum="0" Maximum="4.05" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05"
    ValueChanged="HeightChanged" AutomationProperties.Name="从脚部向上的注视高度"/>
@@ -21,7 +17,7 @@
   <local:FeatureStateButton x:Name="TrackButton" Content="人物追踪" Style="{StaticResource FeatureStateButtonStyle}" Width="100" Height="70" HorizontalAlignment="Left"
    Checked="TrackChanged" Unchecked="TrackChanged" AutomationProperties.Name="启用人物追踪"/>
   <TextBlock x:Name="NoticeText" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
-  <TextBlock x:Name="HelpText" Text="两处共用人物列表，追踪互斥。仅用滑杆调整注视高度，0 为脚部基准；可微调以适应体型。临时名称随离场清除。"
+  <TextBlock x:Name="HelpText" Text="使用演员列表自动同步的人物与昵称。仅用滑杆调整注视高度，0 为脚部基准，可微调以适应体型。"
    Style="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
  </StackPanel>
 </UserControl>

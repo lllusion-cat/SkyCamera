@@ -8,6 +8,8 @@
     <Project Path="../SkyTool/CameraModules/Sky.Camera.Core/Sky.Camera.Core.csproj" />
     <Project Path="../SkyTool/CameraModules/Sky.Camera.Application/Sky.Camera.Application.csproj" />
     <Project Path="../SkyTool/CameraModules/Sky.Camera.Services/Sky.Camera.Services.csproj" />
+    <Project Path="../SkyTool/CameraModules/Sky.Camera.Imaging/Sky.Camera.Imaging.csproj" />
+    <Project Path="../SkyTool/CameraModules/Sky.Camera.ReShade/Sky.Camera.ReShade.csproj" />
   </Folder>
   <Folder Name="/Updating/">
     <Project Path="Update.Contracts/SkyCamera.Update.Contracts.csproj" />
@@ -18,6 +20,7 @@
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="../tests/SkyCamera.Tests/SkyCamera.Tests.csproj" />
+    <Project Path="../tests/SkyCamera.ImageTools.Tests/SkyCamera.ImageTools.Tests.csproj" />
     <Project Path="../tests/SkyCamera.Updater.Tests/SkyCamera.Updater.Tests.csproj" />
     <Project Path="../tests/SkyCamera.Update.Client.Tests/SkyCamera.Update.Client.Tests.csproj" />
   </Folder>

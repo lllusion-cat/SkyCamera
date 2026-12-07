@@ -1,0 +1,3 @@
+Version.props.lock
+Version.props.*.tmp
+.build-temp/

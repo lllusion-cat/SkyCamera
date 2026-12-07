@@ -2,6 +2,8 @@
 
 产品版本的唯一可编辑来源是 `Skycamera/Version.props` 中的 `SkyCameraProductVersion`，格式固定为 `Major.Minor.Patch.Build`。迁移基线为 `0.8.7.0`。
 
+2026-12-07 阶段版本提升至 `0.9.0.0`，结束此前暂缓发号的开发阶段。后续正常调用 `build.ps1` 恢复每次顶层构建自动递增 Patch，下一次默认分配 `0.9.1.0`；本次 0.9.0.0 发布和 CI 使用 `-ReuseVersion`，避免阶段版本被重复递增。
+
 ## 日常开发与发布
 
 从仓库根目录执行：

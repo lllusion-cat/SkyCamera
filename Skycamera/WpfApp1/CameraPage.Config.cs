@@ -21,6 +21,8 @@ public partial class CameraPage
     private static CameraUserPreferences Preferences(Workspace w) => new CameraUserPreferences {
         Aspect = w.LastAspect, Filter = w.LastFilter, Guides = w.LastGuides, FilterStrength = w.FilterStrength,
         GameFps = w.GameFps, RecordingFps = w.RecordingFps, Professional = w.Professional, Quality = w.Quality,
+        RepairStrength = w.ImageRepair.Strength, RepairTileSize = w.ImageRepair.TileSize, RepairOverlap = w.ImageRepair.Overlap,
+        ReShade = w.ReShade?.Settings ?? w.ReShadePreferences,
         Orbit = w.Orbit, Motion = w.Motion, Zoom = w.Zoom, Rotation = w.Rotation,
         SubjectColor = w.SubjectRequest.Color, SubjectOutline = w.SubjectRequest.Outline
     }.Normalize();
@@ -31,11 +33,15 @@ public partial class CameraPage
         w.GameFps = p.GameFps; w.RecordingFps = p.RecordingFps; w.Professional = p.Professional;
         w.Quality = p.Quality; w.Orbit=p.Orbit;w.OrbitPreview=null;w.Motion = p.Motion; w.Zoom = p.Zoom; w.Rotation = p.Rotation;
         w.SubjectRequest = w.SubjectRequest with { Color = p.SubjectColor, Outline = p.SubjectOutline };
+        w.ImageRepair.DisableAutomatic();
+        w.ImageRepair.Strength = p.RepairStrength; w.ImageRepair.TileSize = p.RepairTileSize; w.ImageRepair.Overlap = p.RepairOverlap;
+        w.ReShadePreferences = p.ReShade with { Enabled = false };
+        w.ReShade?.Set(w.ReShadePreferences, Sky.Camera.ReShade.ReShadeCommand.Enable);
         w.RouteTargetDistance = p.Motion.FocusDistance; w.ConfigBaseline = p;
     }
     private void ObservePreferences()
     {
-        if (_configStore == null || _workspace is not { Running: true, Injected: true, Stopping: false } w) return;
+        if (_configStore == null || _workspace is not { Stopping: false } w) return;
         var current = Preferences(w);
         if (current == w.ConfigBaseline) return;
         w.ConfigBaseline = current; _pendingPreferences = current;
@@ -47,7 +53,7 @@ public partial class CameraPage
         if (_configStore == null || _pendingPreferences == null) return;
         try {
             _configStore.Save(_pendingPreferences); _savedPreferences = _pendingPreferences; _pendingPreferences = null;
-            ConfigNotice = "Config 已自动保存；下次启动恢复参数，功能需手动启用。";
+            ConfigNotice = "用户配置已自动保存；下次启动恢复参数，功能需手动启用。";
         } catch (Exception ex) { ConfigNotice = "配置未保存：" + ex.Message; SkyCameraDebug.Exception("config.save-failed", ex); }
     }
     internal void ExportConfig(string path)
@@ -84,13 +90,19 @@ public partial class CameraPage
                 w.LastFilter = value.Filter; w.FilterRequested = CameraFilter.None; w.FilterStrength = value.FilterStrength;
             }
             if (Includes(CameraConfigArea.Professional)) w.Professional = value.Professional with { Guides = w.Professional.Guides };
+            if (area is CameraConfigArea.Hsl or CameraConfigArea.MasterCurve or CameraConfigArea.RedCurve or CameraConfigArea.GreenCurve or CameraConfigArea.BlueCurve)
+                w.Professional = value.Professional with { Enabled = w.Professional.Enabled, Guides = w.Professional.Guides };
             if (Includes(CameraConfigArea.Guides)) { w.LastGuides = value.Guides; w.Professional = w.Professional with { Guides = CameraGuides.None }; }
-            if (Includes(CameraConfigArea.Quality)) w.Quality = value.Quality;
+            if (Includes(CameraConfigArea.Quality)) {
+                w.Quality = value.Quality; w.ImageRepair.DisableAutomatic();
+                w.ImageRepair.Strength = value.RepairStrength; w.ImageRepair.TileSize = value.RepairTileSize; w.ImageRepair.Overlap = value.RepairOverlap;
+            }
             if (Includes(CameraConfigArea.Display)) {
                 ClearSubject(w,"已恢复画面表现默认值；幕布已关闭。");
                 w.SubjectRequest = w.SubjectRequest with { Color = value.SubjectColor, Outline = value.SubjectOutline };
                 w.GameFps = value.GameFps; w.RecordingFps = value.RecordingFps;
                 w.GameFpsRequested = w.RecordingRequested = false; w.Quality = w.Quality with { SceneResolution = false };
+                w.ReShadePreferences = value.ReShade; w.ReShade?.Set(value.ReShade, Sky.Camera.ReShade.ReShadeCommand.Enable);
             }
             if (Includes(CameraConfigArea.Motion)) {
                 w.Orbit=new();w.OrbitEnabled=false;w.OrbitPreview=null;w.Motion = value.Motion; w.Zoom = value.Zoom; w.RouteTargetDistance = value.Motion.FocusDistance;
@@ -99,12 +111,9 @@ public partial class CameraPage
             }
             w.ConfigBaseline = Preferences(w);
         }
-        ConfigNotice = "已恢复默认参数并关闭对应效果；保留轨迹、关键帧、机位、目录及快捷键。";
+        ConfigNotice = area is CameraConfigArea.Hsl or CameraConfigArea.MasterCurve or CameraConfigArea.RedCurve or CameraConfigArea.GreenCurve or CameraConfigArea.BlueCurve
+            ? "已恢复所选调色参数；保留其他参数、效果开关、轨迹、机位和快捷键。"
+            : "已恢复默认参数并关闭对应效果；保留轨迹、关键帧、机位、目录及快捷键。";
         Refresh();
-    }
-    private void ResetEnhancementClicked(object sender, System.Windows.RoutedEventArgs e)
-    {
-        try { ResetUserConfig(CameraConfigArea.Enhancement); ResetNoticeText.Text = ConfigNotice; }
-        catch (Exception ex) { ConfigNotice = ex.Message; ResetNoticeText.Text = ex.Message; }
     }
 }

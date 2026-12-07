@@ -10,6 +10,8 @@ public partial class CameraSettingsPage
 {
     private CameraHotkeyManager? _hotkeys;
     private readonly Dictionary<string,TextBox> _hotkeyFields=new(StringComparer.Ordinal);
+    private readonly Dictionary<Expander,bool> _hotkeyExpanded=new();
+    private bool _hotkeySearching;
     internal bool IsCapturingHotkey=>_hotkeyFields.Values.Any(input=>input.IsKeyboardFocusWithin);
     internal void ConnectHotkeys(CameraHotkeyManager manager)
     {
@@ -17,7 +19,7 @@ public partial class CameraSettingsPage
         foreach(var group in manager.Actions.GroupBy(a=>a.Group)){
             var panel=new StackPanel { Margin=new Thickness(0,10,0,4) };
             foreach(var action in group){
-                var row=new Grid { Margin=new Thickness(0,0,0,8) };
+                var row=new Grid { Margin=new Thickness(0,0,0,8),Tag=action.Group+" "+action.Name };
                 row.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});
                 row.ColumnDefinitions.Add(new(){Width=new GridLength(168)});
                 row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
@@ -37,6 +39,7 @@ public partial class CameraSettingsPage
             HotkeyGroups.Children.Add(new Expander { Header=group.Key,Content=panel,Margin=new Thickness(0,8,0,0) });
         }
         manager.Changed+=RefreshHotkeyFields;RefreshHotkeyFields();
+        FilterHotkeys();
         HotkeyNotice.Text=manager.Error.Length>0?"快捷键读取失败，当前不启用绑定："+manager.Error
             :$"已设置 {manager.Bindings.Count} 项快捷键；未设置的功能仍通过界面操作。";
     }
@@ -44,7 +47,30 @@ public partial class CameraSettingsPage
     {
         if(_hotkeys==null)return;
         foreach(var pair in _hotkeyFields)
-            if(!pair.Value.IsKeyboardFocusWithin)pair.Value.Text=CameraHotkeyManager.Label(_hotkeys.Bindings.GetValueOrDefault(pair.Key));
+            if(!pair.Value.IsKeyboardFocusWithin)pair.Value.Text=CameraHotkeyManager.Label(_hotkeys.Effective(pair.Key));
+    }
+    private void HotkeySearchChanged(object sender,TextChangedEventArgs e)=>FilterHotkeys();
+    private void FilterHotkeys()
+    {
+        if(HotkeyGroups==null||HotkeySearch==null||HotkeySearchStatus==null)return;
+        string[] terms=HotkeySearch.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        bool searching=terms.Length>0;
+        int visible=0,total=0;
+        foreach(var group in HotkeyGroups.Children.OfType<Expander>()){
+            if(searching&&!_hotkeySearching)_hotkeyExpanded[group]=group.IsExpanded;
+            int matches=0;
+            foreach(var row in ((StackPanel)group.Content).Children.OfType<Grid>()){
+                bool match=terms.All(term=>((string)row.Tag).Contains(term,StringComparison.OrdinalIgnoreCase));
+                row.Visibility=match?Visibility.Visible:Visibility.Collapsed;
+                total++;if(match){matches++;visible++;}
+            }
+            group.Visibility=matches>0?Visibility.Visible:Visibility.Collapsed;
+            if(searching)group.IsExpanded=matches>0;
+            else if(_hotkeySearching&&_hotkeyExpanded.TryGetValue(group,out bool expanded))group.IsExpanded=expanded;
+        }
+        _hotkeySearching=searching;
+        if(!searching)_hotkeyExpanded.Clear();
+        HotkeySearchStatus.Text=searching?$"找到 {visible} / {total} 项功能。":$"共 {total} 项功能，可输入名称搜索。";
     }
     private void CaptureHotkey(object sender,KeyEventArgs e)
     {

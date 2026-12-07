@@ -1,0 +1,80 @@
+<UserControl x:Class="WpfApp1.CameraActorsPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:WpfApp1">
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="200"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.8*" MinWidth="442"/></Grid.ColumnDefinitions>
+  <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel><TextBlock Text="演员三维预览" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+     <WrapPanel><ComboBox x:Name="ActorViewPicker" SelectedIndex="0" SelectionChanged="ViewChanged" Width="132" Margin="0,0,8,8" AutomationProperties.Name="演员预览视角"><ComboBoxItem Content="三维自由视角"/><ComboBoxItem Content="俯视 X / Z"/><ComboBoxItem Content="正视 X / Y"/></ComboBox>
+      <Button Content="适应场景" Click="FitClicked" Padding="10,5" Margin="0,0,0,8"/>
+     </WrapPanel>
+    </StackPanel>
+    <Border Grid.Row="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True"><local:CameraRouteViewport x:Name="ActorPreview" MinHeight="100" AutomationProperties.Name="演员三维空间预览"/></Border>
+    <TextBlock Grid.Row="2" Text="点击人物或姓名定位右侧演员 · 右键旋转 · 中键平移 · 滚轮缩放。此处显示所有在场演员。" TextWrapping="Wrap" FontSize="11" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
+   </Grid>
+  </Border>
+  <Border Grid.Column="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel Margin="0,0,0,8"><TextBlock Text="演员列表" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="ActorCount" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource SecondaryText}" FontSize="11"/></DockPanel>
+    <TextBlock Grid.Row="1" Text="自动同步 · 昵称与勾选自动保存 · 星标演员离场后保留" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" FontSize="11" Margin="0,0,0,10"/>
+    <ListBox x:Name="ActorList" Grid.Row="2" SelectionChanged="ActorSelectionChanged" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="当前场景演员列表">
+     <!-- 表头宽度跟随实际列表内容区；滚动条宽度随主题变化时仍保持对齐。 -->
+     <ListBox.Template><ControlTemplate TargetType="ListBox">
+      <DockPanel>
+       <Border DockPanel.Dock="Top" Width="{Binding ActualWidth,ElementName=ActorItemsPresenter}" HorizontalAlignment="Left">
+       <Grid x:Name="ActorTableHeader" Margin="4,0,4,6" TextBlock.FontSize="11" TextBlock.FontWeight="SemiBold" TextBlock.TextAlignment="Center">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="74"/><ColumnDefinition Width="66"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
+        <TextBlock Text="序号" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="UID" VerticalAlignment="Center" ToolTip="将鼠标移到每行问号上查看完整 UID"/>
+        <TextBlock Grid.Column="2" Text="昵称" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0,0,0"/>
+        <TextBlock Grid.Column="3" Text="关键帧运镜&#10;显示" ToolTip="是否在关键帧运镜系统显示"/>
+        <TextBlock Grid.Column="4" Text="手动运镜&#10;显示" ToolTip="是否在手动运镜系统显示"/>
+        <TextBlock Grid.Column="5" Text="当前场景" VerticalAlignment="Center" ToolTip="是否在当前场景"/>
+        <TextBlock Grid.Column="6" Text="星标" VerticalAlignment="Center"/>
+       </Grid>
+       </Border>
+       <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible"><ItemsPresenter x:Name="ActorItemsPresenter"/></ScrollViewer>
+      </DockPanel>
+     </ControlTemplate></ListBox.Template>
+     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="2,3"/><Setter Property="Margin" Value="0,0,0,2"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Border x:Name="ActorRowBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6" Padding="{TemplateBinding Padding}">
+        <ContentPresenter HorizontalAlignment="Stretch"/>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ActorRowBorder" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="ActorRowBorder" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/><Setter TargetName="ActorRowBorder" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style></ListBox.ItemContainerStyle>
+     <ListBox.ItemTemplate><DataTemplate>
+      <Grid x:Name="ActorTableRow" MinHeight="34" ToolTip="{Binding Position,StringFormat=位置：{0}}">
+       <Grid.Style><Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding Present}" Value="False"><Setter Property="Opacity" Value="0.55"/></DataTrigger></Style.Triggers></Style></Grid.Style>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="74"/><ColumnDefinition Width="66"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
+       <TextBlock Text="{Binding Index}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"/>
+       <Button Grid.Column="1" Content="?" Width="22" Height="24" MinWidth="0" MinHeight="0" Margin="0" Padding="0" FontSize="12" VerticalAlignment="Center" ToolTip="{Binding Uid}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="60000" AutomationProperties.Name="演员UID" AutomationProperties.HelpText="{Binding Uid}"/>
+       <TextBox Grid.Column="2" Text="{Binding Name,Mode=OneWay}" MaxLength="40" LostKeyboardFocus="NameLostFocus" KeyDown="NameKeyDown" IsEnabled="{Binding Editable}" AutomationProperties.Name="演员昵称" ToolTip="输入昵称后按 Enter 或移开焦点保存" Margin="4,0" Padding="6,3" VerticalContentAlignment="Center" VerticalAlignment="Center" MinWidth="60" MinHeight="0" Height="30"/>
+       <CheckBox Grid.Column="3" IsChecked="{Binding RouteVisible,Mode=OneWay}" IsEnabled="{Binding Editable}" Tag="Route" Checked="FlagChanged" Unchecked="FlagChanged" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Padding="0" MinWidth="0" MinHeight="0" Height="26" ToolTip="是否在关键帧运镜系统显示" AutomationProperties.Name="在关键帧运镜系统显示"/>
+       <CheckBox Grid.Column="4" IsChecked="{Binding ManualVisible,Mode=OneWay}" IsEnabled="{Binding Editable}" Tag="Manual" Checked="FlagChanged" Unchecked="FlagChanged" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Padding="0" MinWidth="0" MinHeight="0" Height="26" ToolTip="是否在手动运镜系统显示" AutomationProperties.Name="在手动运镜系统显示"/>
+       <TextBlock Grid.Column="5" Text="{Binding Presence}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11"/>
+       <ToggleButton Grid.Column="6" IsChecked="{Binding Starred,Mode=OneWay}" Tag="Star" Checked="FlagChanged" Unchecked="FlagChanged" IsEnabled="{Binding Editable}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0" Padding="0" MinWidth="0" MinHeight="0" Width="30" Height="30" ToolTip="点亮星标后，演员离开场景仍保留；三维模型显示为蓝色" AutomationProperties.Name="星标演员">
+        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+         <Border x:Name="StarBackground" Width="30" Height="30" Background="Transparent" CornerRadius="4"><TextBlock x:Name="StarGlyph" Text="☆" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="StarGlyph" Property="Text" Value="★"/><Setter TargetName="StarGlyph" Property="Foreground" Value="#E8A317"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="StarBackground" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="StarBackground" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="StarBackground" Property="Opacity" Value="0.5"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate></ToggleButton.Template>
+       </ToggleButton>
+      </Grid>
+     </DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="ActorNotice" Grid.Row="3" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" FontSize="11" Margin="0,8,0,0"/>
+   </Grid>
+  </Border>
+ </Grid>
+</UserControl>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using InfiniteEnergy;
@@ -32,8 +33,10 @@ internal static partial class Program
         var session=All<CameraPage>(window).Single();
         var native=new FakeCamera{InCamera=true,InDrone=true};
         var account=new GameProcessIdentity(43970,1234,"Sky","C:/spatial-ui/Sky.exe","");
-        var self=new ScenePlayerEntry(0,true,12,0,10,0){SessionIdentity="self",Target=new(account.ProcessId,"CandleSpace",1,2,0,true,"self")};
-        var actor=new ScenePlayerEntry(1,false,15,0,12,3){SessionIdentity="actor",Target=new(account.ProcessId,"CandleSpace",1,2,1,false,"actor")};
+        var self=new ScenePlayerEntry(0,true,12,0,10,0){Uid=new string('1',32),Target=new(account.ProcessId,"CandleSpace",1,2,0,true,"self")};
+        var actor=new ScenePlayerEntry(1,false,15,0,12,3){Uid=new string('2',32),Target=new(account.ProcessId,"CandleSpace",1,2,1,false,"actor")};
+        string whitelistRoot=Path.Combine(Path.GetTempPath(),"camera-whitelist-ui-"+Guid.NewGuid().ToString("N"));
+        session.CreateActorRoster=()=>new(whitelistRoot);
         native.ScenePlayers=new(){Available=true,ProcessId=account.ProcessId,MapKey="CandleSpace",Players=[self,actor]};
         session.CreateController=_=>native;session.AcquireLease=_=>new FakeLease();session.Select(account);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(80);
@@ -44,16 +47,28 @@ internal static partial class Program
         rt.IsChecked=true;
         Check(native.PlayerReads==0,"preview display can be prepared before injection without reading the game");
         ((FeatureStateButton)session.FindName("InjectionSwitch")).IsChecked=true;
+        await Wait(()=>session.ActorState.Ready);
+        Check(route.VisiblePlayerCount==0&&session.PlayerPanel(CameraPlayerTrackOwner.Motion).Rows.Length==2,
+            "new UID whitelist starts empty without filtering the shared full player list");
+        session.EditActor(self.Uid,routeVisible:true,manualVisible:true);
+        await Wait(()=>route.VisiblePlayerCount==1);
+        session.EditActor(actor.Uid,routeVisible:true,manualVisible:true);
         await Wait(()=>route.VisiblePlayerCount==2);
         Check(manual.VisiblePlayerCount==0&&native.PlayerRequest.Owner==CameraPlayerTrackOwner.None&&native.Captures==0,
             "route player display automatically shares the read-only scene list without starting tracking or rig capture");
         ((RadioButton)page.FindName("ManualPageButton")).IsChecked=true;mt.IsChecked=true;
         await Wait(()=>manual.VisiblePlayerCount==2&&manual.HasLiveCamera);
+        session.EditActor(actor.Uid,manualVisible:false);await Wait(()=>manual.VisiblePlayerCount==1&&route.VisiblePlayerCount==2);
+        Check(session.ScenePlayerRows.Length==2,"actor visibility is independent for each preview and retains the complete target roster");
+        session.EditActor(actor.Uid,manualVisible:true);await Wait(()=>manual.VisiblePlayerCount==2&&route.VisiblePlayerCount==2);
         await Task.Delay(300);
         var selfFeet=new Vector3(self.X,self.Y-1.05f,self.Z);
-        Check(route.PlayerFeetPosition("self")==selfFeet&&manual.PlayerFeetPosition("self")==selfFeet
-            &&route.PlayerFeetPosition("actor")==manual.PlayerFeetPosition("actor"),
-            "manual and keyframe player tips share identical game-world XYZ and chest-to-feet offsets");
+        bool Near(Vector3? actual,Vector3 expected)=>actual is {} position&&Vector3.Distance(position,expected)<.0001f;
+        bool FeetMatch()=>Near(route.PlayerFeetPosition(self.Uid),selfFeet)&&Near(manual.PlayerFeetPosition(self.Uid),selfFeet)
+            &&Near(route.PlayerFeetPosition(actor.Uid),new Vector3(actor.X,actor.Y-1.05f,actor.Z))
+            &&Near(manual.PlayerFeetPosition(actor.Uid),new Vector3(actor.X,actor.Y-1.05f,actor.Z));
+        await Wait(FeetMatch);
+        Check(FeetMatch(),"manual and keyframe player tips share identical game-world XYZ and chest-to-feet offsets");
         Check(Math.Abs(route.ReferenceFloor+1.05)<.0001&&route.ReferenceFloor==manual.ReferenceFloor,
             "both previews place the grid at the player feet instead of the camera or focus target height");
         var stableProjection=manual.Project(selfFeet);double stableWidth=manual.ViewWidth;
@@ -101,8 +116,9 @@ internal static partial class Program
         Check(rt.IsChecked==true&&mt.IsChecked==true,"returning to an account restores both preview display preferences");
         rt.IsChecked=false;mt.IsChecked=false;await Task.Delay(250);reads=native.PlayerReads;await Task.Delay(400);
         Check(!route.AnimationSubscribed&&!manual.AnimationSubscribed,"disabling player display releases stationary-model animation callbacks");
-        Check(native.PlayerReads==reads,"turning off both display controls stops display-only player polling");
-        session.SelectPlayer(CameraPlayerTrackOwner.Motion,"actor");session.EnablePlayer(CameraPlayerTrackOwner.Motion,true);
+        await Wait(()=>native.PlayerReads>reads);
+        Check(session.ScenePlayerRows.Length==2,"actors continue to synchronize automatically when both preview displays are off");
+        session.SelectPlayer(CameraPlayerTrackOwner.Motion,actor.Uid);session.EnablePlayer(CameraPlayerTrackOwner.Motion,true);
         await Wait(()=>native.PlayerRequest.Owner==CameraPlayerTrackOwner.Motion);
         native.ScenePlayers=WithPlayers(native.ScenePlayers,[self]);
         await Wait(()=>session.PlayerPanel(CameraPlayerTrackOwner.Motion).Rows.Length==1&&native.PlayerRequest.Owner==CameraPlayerTrackOwner.None);
@@ -110,5 +126,6 @@ internal static partial class Program
         window.Close();await Wait(()=>!window.IsVisible);
         Check(!route.AnimationSubscribed&&!manual.AnimationSubscribed&&native.Disposed,"closing drains the account worker and removes both preview rendering callbacks");
         ThemeSettings.Set(ThemeChoice.Light);
+        Directory.Delete(whitelistRoot,true);
     }
 }

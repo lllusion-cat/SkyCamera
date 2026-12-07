@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using InfiniteEnergy;
 using InfiniteEnergy.Camera;
 using WpfApp1;
@@ -19,6 +20,11 @@ internal static partial class Program
         navigation.Navigate(typeof(CameraActionPage));
         await Wait(() => All<CameraActionPage>(window).Any());
         var page = (await VisiblePage<CameraActionPage>(window));
+        var options=(Popup)page.FindName("SkatingOptionsPopup");
+        var optionsButton=(Button)page.FindName("SkatingOptionsButton");
+        Check(!options.IsOpen,"action options start collapsed so the page only displays the skating icon tile");
+        optionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Wait(()=>options.IsOpen);
         var upright = (FeatureStateButton)page.FindName("UprightSwitch");
         Check(!upright.IsEnabled && upright.IsChecked != true, "upright is off by default and requires skating");
         var heading = (FeatureStateButton)page.FindName("HeadingSwitch");
@@ -42,9 +48,20 @@ internal static partial class Program
         Check(((TextBlock)page.FindName("UprightStatusText")).Text.Contains("已保持竖直"),
             "upright confirms its own active state alongside heading");
         Check(((TextBlock)page.FindName("HeadingStatusText")).Text.Contains("已固定"), "heading confirms actual direction capture in its own status");
+        options.IsOpen=false;await Task.Delay(40);
+        Check(native.SkatingRequested&&native.SkatingHeadingRequested&&native.SkatingUprightRequested,
+            "closing the icon menu preserves all active skating options");
         ThemeSettings.Set(ThemeChoice.Light); await Task.Delay(100); Render(window, "skating-action-page-light");
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window, "skating-action-page-dark");
+        optionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Wait(()=>options.IsOpen);
+        await Task.Delay(100);
+        Render((FrameworkElement)page.FindName("SkatingOptionsCard"),"skating-action-options-dark");
+        window.Width=window.MinWidth;window.Height=window.MinHeight;await Task.Delay(80);
+        options.IsOpen=false;optionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(80);
+        Render(window,"skating-action-page-small-dark");
+        Render((FrameworkElement)page.FindName("SkatingOptionsCard"),"skating-action-options-small-dark");
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(80);
+        Check(!options.IsOpen,"leaving the action page closes its options popup");
         Check(native.SkatingRequested, "navigating away never stops a running account's skating controller");
         session.Select(second); Check(!session.ActionOptimization.Requested, "another account starts with skating off");
         Check(!session.ActionOptimization.UprightRequested, "another account starts with upright off");
@@ -53,6 +70,10 @@ internal static partial class Program
         navigation.Navigate(typeof(CameraActionPage));
         await Wait(() => All<CameraActionPage>(window).Any());
         Check(ReferenceEquals(page, (await VisiblePage<CameraActionPage>(window))), "the action tab reuses its page and keeps the running account settings");
+        optionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Wait(()=>options.IsOpen);
+        session.Select(second);
+        Check(!options.IsOpen,"account switch closes the previous account action menu");
+        session.Select(first);
         ClickFeature(heading); await Wait(() => !native.SkatingHeadingRequested && !heading.IsActive);
         Check(native.SkatingUprightRequested && upright.IsActive, "turning heading off retains upright");
         ClickFeature(upright); await Wait(() => !native.SkatingUprightRequested && !upright.IsActive);

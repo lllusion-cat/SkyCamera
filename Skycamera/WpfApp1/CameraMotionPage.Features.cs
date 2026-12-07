@@ -95,5 +95,6 @@ public partial class CameraMotionPage
     {
         if (!IsVisible && MotionOptionsPopup != null) MotionOptionsPopup.IsOpen = false;
         if(ManualPageButton!=null)_session.SetManualPreviewVisible(IsVisible&&ManualPageButton.IsChecked==true);
+        if(ActorsPageButton!=null)_session.SetActorsPreviewVisible(IsVisible&&ActorsPageButton.IsChecked==true);
     }
 }

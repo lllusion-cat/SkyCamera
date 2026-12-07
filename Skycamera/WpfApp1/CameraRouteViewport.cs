@@ -164,6 +164,7 @@ public sealed partial class CameraRouteViewport : FrameworkElement
             if(BeginTargetDrag(_last))CaptureMouse();e.Handled=true;
         }
         else if(e.ChangedButton==MouseButton.Left&&HitPoint(_last) is {} id){if(BeginPointDrag(id,_last))CaptureMouse();e.Handled=true;}
+        else if(e.ChangedButton==MouseButton.Left&&PickPlayer(_last)){e.Handled=true;}
         else if(e.ChangedButton is MouseButton.Right or MouseButton.Middle){CancelInteraction();_navigation=e.ChangedButton==MouseButton.Right?1:2;CaptureMouse();e.Handled=true;}
     }
     protected override void OnMouseMove(MouseEventArgs e)
@@ -172,7 +173,7 @@ public sealed partial class CameraRouteViewport : FrameworkElement
         if(Dragging){MovePointDrag(p);e.Handled=true;}
         else if(_navigation!=0){var delta=p-_last;if(_navigation==1)Orbit(-delta.X*.008,delta.Y*.008);
             else{_center+=Right*(-delta.X/Scale)+Up*(delta.Y/Scale);InvalidateVisual();}e.Handled=true;}
-        _last=p;Cursor=Dragging?Cursors.SizeAll:(HitPoint(p)!=null||HitTarget(p))&&_editable?Cursors.Hand:Cursors.Arrow;
+        _last=p;Cursor=Dragging?Cursors.SizeAll:((HitPoint(p)!=null||HitTarget(p))&&_editable||HitPlayer(p)!=null)?Cursors.Hand:Cursors.Arrow;
     }
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
@@ -227,7 +228,7 @@ public sealed partial class CameraRouteViewport : FrameworkElement
             }
             var forward=new Vector3(item.Pose.ForwardX,item.Pose.ForwardY,item.Pose.ForwardZ);
             if(item.TargetKind==CameraRouteLook.Fixed&&_display.Target is {} t&&Vector3.DistanceSquared(t.Position,pos)>.0001f)forward=Vector3.Normalize(t.Position-pos);
-            if(item.TargetKind==CameraRouteLook.Player&&_lastRows?.FirstOrDefault(r=>r.Entry.SessionIdentity==item.PlayerIdentity) is {} person){
+            if(item.TargetKind==CameraRouteLook.Player&&_targetRows?.FirstOrDefault(r=>r.Entry.SessionIdentity==item.PlayerIdentity) is {} person){
                 var targetPosition=new Vector3(person.Entry.X,person.Entry.Y+item.PlayerHeight,person.Entry.Z);
                 if(Vector3.DistanceSquared(targetPosition,pos)>.0001f)forward=Vector3.Normalize(targetPosition-pos);
             }
@@ -245,7 +246,7 @@ public sealed partial class CameraRouteViewport : FrameworkElement
         var anchor=new Point(44,ActualHeight-42);var right=Right;var up=Up;
         foreach(var (axis,label,color) in new[]{(new Vector3D(1,0,0),"X",Brushes.IndianRed),(new Vector3D(0,1,0),"Y",Brushes.MediumSeaGreen),(new Vector3D(0,0,1),"Z",Brushes.DodgerBlue)}){
             var end=anchor+new Vector(Vector3D.DotProduct(axis,right)*26,-Vector3D.DotProduct(axis,up)*26);Arrow(dc,anchor,end,color,2);Text(dc,label,end+new Vector(3,-7),color,10);}
-        Text(dc,$"网格 {spacing:0.###} 单位 · {(MoveMode==0?"拖动：水平 X/Z":"拖动：升降 Y")}",new Point(12,10),muted,11);
+        Text(dc,$"网格 {spacing:0.###} 单位 · {(CanPickPlayers?"点击人物选择":MoveMode==0?"拖动：水平 X/Z":"拖动：升降 Y")}",new Point(12,10),muted,11);
         if(Dragging)Text(dc,$"{(_moved?"松开保存 · Esc 取消":"拖动修改位置")}   X {_draft.X:0.##}  Y {_draft.Y:0.##}  Z {_draft.Z:0.##}",new Point(92,ActualHeight-25),foreground,11);
     }
     private FormattedText Formatted(string text,Brush brush,double size)=>new(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,new Typeface("Microsoft YaHei UI"),size,brush,VisualTreeHelper.GetDpi(this).PixelsPerDip);

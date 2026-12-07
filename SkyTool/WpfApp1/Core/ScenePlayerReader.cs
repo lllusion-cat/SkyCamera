@@ -13,9 +13,11 @@ namespace InfiniteEnergy
         // Used only in memory to reject an old row after a player/scene handover.
         // Internal properties are not included in diagnostic JSON serialization.
         internal ScenePlayerTarget Target { get; init; }
-        // Hash decoded identity so a slot change does not transfer or lose a name.
-        // Used in memory only; excluded from diagnostic serialization.
-        internal string SessionIdentity { get; init; }
+        // 游戏原始 16 字节 UID，保持原生字节顺序；不进入常规诊断 JSON。
+        internal string Uid { get; init; }
+        private string _legacyIdentity;
+        // 所有共享列表使用同一 UID 键。旧测试／会话输入仍可读取，但不能持久化为 UID。
+        internal string SessionIdentity { get => Uid ?? _legacyIdentity; init => _legacyIdentity = value; }
     }
 
     internal sealed record ScenePlayerTarget(int ProcessId, string MapKey, long Context, long Manager,
@@ -41,6 +43,8 @@ namespace InfiniteEnergy
             SHA256.HashData(new[] { identity[0] }.Concat(identity.Skip(4)).ToArray()));
         internal const int SlotCount = 63;
         internal const long SlotStride = 0x10D60;
+        internal const long UidDecodeSite = 0x1AD88AA;
+        internal const string UidDecodeCode = "488D8834B90000C5F96EC1C4E27958C0C5F9EF8034B90000";
         internal const string ImageSha256 = "FA21A17D71C489F167F17D6077880AE720824EDBD4C4403969FC696744765C0C";
 
         internal static ScenePlayerSnapshot Read(Func<long, int, byte[]> read, long module, string version,
@@ -85,6 +89,7 @@ namespace InfiniteEnergy
             }
             Match(0x1BB71F0, "554889E50FB781E00A010083E0186683F8080F94C05DC3");
             Match(0x1BAC6B4, "4981C4600D01004981FCA04A4200");
+            Match(UidDecodeSite, UidDecodeCode);
 
             long context = Pointer(checked(module + 0x4728460));
             if (Pointer(context) != checked(module + 0x2437900))
@@ -112,20 +117,17 @@ namespace InfiniteEnergy
                 if (active != 8) continue;
                 if (index != slot) throw new InvalidDataException("玩家槽位发生变化，请重新扫描");
                 // The game's identity lookup XORs four words by the field's low
-                // address. NPC/unused identities decode to zero; no account ID
-                // is displayed, persisted or used for any network operation.
-                uint key = unchecked((uint)(player + 0xB934));
-                byte[] decoded = new byte[16];
-                for (int word = 0; word < 4; word++)
-                    BitConverter.GetBytes(BitConverter.ToUInt32(identity, 4 + word * 4) ^ key).CopyTo(decoded, word * 4);
-                if (decoded.All(value => value == 0))
+                // address. NPC/unused identities decode to zero. Do not use the
+                // address-dependent encoded bytes or slot as a persistent UID.
+                string uid = ScenePlayerUid.Decode(player, identity);
+                if (uid == null)
                 {
                     if (slot == 0) throw new InvalidDataException("本地玩家身份尚未就绪");
                     continue;
                 }
                 if (identity[0] != (slot == 0 ? 1 : 0))
                     throw new InvalidDataException("玩家本地／远端归属校验失败");
-                if (!identities.Add(Convert.ToHexString(decoded)))
+                if (!identities.Add(uid))
                     throw new InvalidDataException("玩家正在交接槽位，请稍后重新扫描");
                 try
                 {
@@ -135,7 +137,7 @@ namespace InfiniteEnergy
                     rows.Add(row with
                     {
                         Distance = Math.Sqrt(dx * dx + dy * dy + dz * dz),
-                        SessionIdentity = Convert.ToHexString(SHA256.HashData(decoded)),
+                        Uid = uid,
                         Target = new ScenePlayerTarget(processId, mapKey, context, manager,
                             slot, slot == 0, Fingerprint(identity))
                     });
@@ -196,6 +198,25 @@ namespace InfiniteEnergy
                     throw new InvalidDataException("玩家坐标无效");
                 return new ScenePlayerEntry(slot, isLocal, x, y, z, 0);
             }
+        }
+    }
+
+    internal static class ScenePlayerUid
+    {
+        internal static string Normalize(string value)
+        {
+            if (value == null || value.Length != 32 || value.All(c => c == '0')
+                || value.Any(c => !Uri.IsHexDigit(c))) return null;
+            return value.ToUpperInvariant();
+        }
+        internal static string Decode(long player, byte[] identity)
+        {
+            if (identity == null || identity.Length != 20) throw new InvalidDataException("玩家身份长度无效");
+            uint key = unchecked((uint)(player + 0xB934));
+            byte[] decoded = new byte[16];
+            for (int word = 0; word < 4; word++)
+                BitConverter.GetBytes(BitConverter.ToUInt32(identity, 4 + word * 4) ^ key).CopyTo(decoded, word * 4);
+            return Normalize(Convert.ToHexString(decoded));
         }
     }
 }

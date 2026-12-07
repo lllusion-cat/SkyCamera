@@ -70,7 +70,7 @@ public partial class CameraPage
         var w=_workspace;
         if(w==null||!Routes.CanEdit||!ReferenceEquals(w.Route,expected)||expected.Target==null)return false;
         bool saved=false;
-        try{SaveRoute(w,expected with{Target=expected.Target with{X=position.X,Y=position.Y,Z=position.Z}},w.SelectedRoute);if(!preserveRay)w.RouteTargetRay=null;saved=true;}
+        try{SaveRoute(w,expected with{Target=expected.Target with{X=position.X,Y=position.Y,Z=position.Z}},w.SelectedRoute,"调整固定目标位置",w.RouteEditGroup);if(!preserveRay)w.RouteTargetRay=null;saved=true;}
         catch(Exception ex){w.RouteNotice="未修改空间目标："+ex.Message;}
         Refresh();return saved;
     }
@@ -82,7 +82,7 @@ public partial class CameraPage
         if(map==null)return false;
         try{
             var target=new CameraRouteTarget(map,position.X,position.Y,position.Z);target.Validate();
-            SaveRoute(w,expected with{Target=target},w.SelectedRoute);w.RouteTargetRay=null;Refresh();return true;
+            SaveRoute(w,expected with{Target=target},w.SelectedRoute,"修改固定目标坐标");w.RouteTargetRay=null;Refresh();return true;
         }catch(Exception ex){w.RouteNotice="未修改空间目标："+ex.Message;Refresh();return false;}
     }
     internal float RouteFieldOfView(float zoom)=>_workspace?.WideAngleRequested==true?CameraController.ZoomFov(zoom):MathF.PI/2+CameraController.NativeCoefficient*zoom;
@@ -98,19 +98,20 @@ public partial class CameraPage
     internal void SelectRoutePoint(Guid? id)
     {
         if(_workspace==null||!Routes.CanEdit||id.HasValue&&!_workspace.Route.Points.Any(p=>p.Id==id))return;
+        if(_workspace.SelectedRoute!=id)EndRouteEditGroup();
         _workspace.SelectedRoute=id;if(_workspace.Route.Points.FirstOrDefault(p=>p.Id==id) is {} p)_workspace.RouteName=p.Name;Refresh();
     }
     internal void SetRouteName(string name){if(_workspace!=null&&Routes.CanEdit)_workspace.RouteName=name;}
-    private void SaveRoute(Workspace w,CameraRoute route,Guid? selection)
+    private void SaveRoute(Workspace w,CameraRoute route,Guid? selection,string label="修改关键帧参数",object? group=null)
     {
         var library=w.RouteLibrary with{Tracks=w.RouteLibrary.Tracks.Select(t=>t.Id==w.RouteLibrary.Selected?t with{Route=route,SelectedPoint=selection}:t).ToArray()};
-        w.RouteStore!.SaveLibrary(library);w.RouteLibrary=library;w.SelectedRoute=selection;w.RouteNotice="路线已保存；列表从上到下依次播放。";
+        SaveRouteLibraryEdit(w,library,label,group);w.SelectedRoute=selection;w.RouteNotice="路线已保存；列表从上到下依次播放。";
         SkyCameraDebug.Record("route.saved", new { w.Target, Route = route, Selected = selection });
     }
     internal void EditRoutePoint(Func<CameraRoutePoint,CameraRoutePoint> edit)
     {
         if(!Routes.CanEdit||_workspace==null)return;var w=_workspace;
-        try{var points=w.Route.Points.Select(p=>p.Id==w.SelectedRoute?edit(p):p).ToArray();SaveRoute(w,w.Route with{Points=points},w.SelectedRoute);}
+        try{var points=w.Route.Points.Select(p=>p.Id==w.SelectedRoute?edit(p):p).ToArray();SaveRoute(w,w.Route with{Points=points},w.SelectedRoute,group:w.RouteEditGroup);}
         catch(Exception ex){w.RouteNotice="未修改路线："+ex.Message;}Refresh();
     }
     // A drag is a transaction against a particular immutable account route.
@@ -122,7 +123,7 @@ public partial class CameraPage
         bool saved=false;
         try{
             var points=w.Route.Points.Select(p=>p.Id==id?edit(p):p).ToArray();
-            SaveRoute(w,w.Route with{Points=points},id);saved=true;
+            SaveRoute(w,w.Route with{Points=points},id,group:w.RouteEditGroup);saved=true;
         }catch(Exception ex){w.RouteNotice="未修改路线："+ex.Message;}
         Refresh();return saved;
     }
@@ -135,7 +136,9 @@ public partial class CameraPage
             if(action==0){list.RemoveAt(i);id=list.Count>0?list[Math.Min(i,list.Count-1)].Id:null;}
             else if(action==2){var clone=list[i] with{Id=Guid.NewGuid(),Name=list[i].Name.Length<=37?list[i].Name+" 副本":list[i].Name};list.Insert(i+1,clone);id=clone.Id;}
             else {int j=i+action;if(j<0||j>=list.Count)return;(list[i],list[j])=(list[j],list[i]);}
-            SaveRoute(w,w.Route with{Points=list.ToArray(),Target=list.Count==0?null:w.Route.Target},id);
+            EndRouteEditGroup();
+            SaveRoute(w,w.Route with{Points=list.ToArray(),Target=list.Count==0?null:w.Route.Target},id,
+                action==0?"删除关键帧":action==2?"复制关键帧":"调整关键帧顺序");
             if(w.Route.Points.FirstOrDefault(p=>p.Id==id) is {} selected)w.RouteName=selected.Name;
         }catch(Exception ex){w.RouteNotice="未修改路线："+ex.Message;}Refresh();
     }
@@ -143,7 +146,7 @@ public partial class CameraPage
     {
         if(!Routes.CanEdit||_workspace==null)return;var w=_workspace;
         try{var shot=w.Shots.FirstOrDefault(p=>p.Id==w.SelectedShot);if(shot==null)throw new InvalidOperationException("请先在多机位列表选择机位");
-            var p=new CameraRoutePoint(Guid.NewGuid(),shot.Name,shot.Map,shot.Pose);SaveRoute(w,w.Route with{Points=w.Route.Points.Append(p).ToArray()},p.Id);w.RouteName=p.Name;
+            var p=new CameraRoutePoint(Guid.NewGuid(),shot.Name,shot.Map,shot.Pose);SaveRoute(w,w.Route with{Points=w.Route.Points.Append(p).ToArray()},p.Id,"从机位添加关键帧");w.RouteName=p.Name;
         }catch(Exception ex){w.RouteNotice="未添加机位："+ex.Message;}Refresh();
     }
     internal void SetRouteSegment(string duration,string hold,CameraRoutePath path,CameraRouteEase ease,CameraRouteAim aim)
@@ -200,9 +203,9 @@ public partial class CameraPage
             token.ThrowIfCancellationRequested();var progress=controller.ReadRoute();
             await Dispatcher.InvokeAsync(()=>{
                 if(op.Kind==1){var p=new CameraRoutePoint(Guid.NewGuid(),op.Name,capture!.Map,capture.Pose);
-                    SaveRoute(w,w.Route with{Points=w.Route.Points.Append(p).ToArray()},p.Id);w.RouteName="关键帧 "+(w.Route.Points.Length+1);}
+                    SaveRoute(w,w.Route with{Points=w.Route.Points.Append(p).ToArray()},p.Id,"记录关键帧");w.RouteName="关键帧 "+(w.Route.Points.Length+1);}
                 else if(op.Kind==2){var p=capture!.Pose;var target=new CameraRouteTarget(capture.Map,p.X+p.ForwardX*op.Distance,p.Y+p.ForwardY*op.Distance,p.Z+p.ForwardZ*op.Distance);
-                    SaveRoute(w,w.Route with{Target=target},w.SelectedRoute);w.RouteTargetRay=capture;w.RouteTargetDistance=op.Distance;w.RouteNotice="已将当前视线前方 "+op.Distance.ToString("0.0")+" 单位记录为固定空间目标；可为关键帧选择严格锁定或柔和跟随。";}
+                    SaveRoute(w,w.Route with{Target=target},w.SelectedRoute,"记录固定目标");w.RouteTargetRay=capture;w.RouteTargetDistance=op.Distance;w.RouteNotice="已将当前视线前方 "+op.Distance.ToString("0.0")+" 单位记录为固定空间目标；可为关键帧选择严格锁定或柔和跟随。";}
                 else w.RouteNotice=op.Kind==7?"已进入“"+op.Point!.Name+"”，恢复位置、朝向、旋转、变焦、模糊与亮度。":op.Kind==3?"巡航已开始；使用游戏原生录像按钮录制。":op.Kind==4?"巡航已暂停；再次继续时从当前位置播放。":op.Kind==5?"巡航已继续。":"巡航已停止，保留当前机位并恢复原生飞行。";
                 w.RouteProgress=progress;
             });
