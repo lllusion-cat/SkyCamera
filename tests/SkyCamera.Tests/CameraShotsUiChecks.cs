@@ -67,7 +67,8 @@ internal static partial class Program
         native.Map="Prairie";Click(recall);await Wait(()=>!camera.Shots.Busy);
         Check(camera.Shots.Notice.Contains("未完成") && native.Switches==1 && !native.Disposed,"failed cross-map recall reports failure without stopping injection");native.Map="CandleSpace";
         camera.EnableHiddenDrone();
-        ((FeatureStateButton)camera.FindName("DroneDetachSwitch")).IsChecked=true;await Wait(()=>native.DroneDetached);
+        ((FeatureStateButton)camera.FindName("DroneDetachSwitch")).IsChecked=true;
+        await Wait(()=>native.DroneDetached&&!camera.Shots.CanOperate&&!record.IsEnabled&&!recall.IsEnabled&&!reset.IsEnabled);
         Check(!record.IsEnabled && !recall.IsEnabled && !reset.IsEnabled,"locking the drone gates all virtual shot operations");
         ((FeatureStateButton)camera.FindName("DroneDetachSwitch")).IsChecked=false;await Wait(()=>record.IsEnabled);
         Click(reset);await Wait(()=>!camera.Shots.Busy && native.Resets==1);
