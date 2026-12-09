@@ -11,14 +11,16 @@ public partial class CameraMotionPage
     private string? _manualTargetScope;
     private void MotionPageChanged(object sender,RoutedEventArgs e)
     {
-        if(RouteWorkspace==null||ManualWorkspace==null||ActorsWorkspace==null)return;
+        if(RouteWorkspace==null||ManualWorkspace==null||ActorsWorkspace==null||VideoWorkspace==null)return;
         bool manual=ManualPageButton.IsChecked==true;
         bool actors=ActorsPageButton.IsChecked==true;
+        bool video=VideoPageButton.IsChecked==true;
         MotionOptionsPopup.IsOpen=false;
         RoutePreview.CancelInteraction();ManualPreview.CancelInteraction();ActorsPanel.CancelInteraction();
-        RouteWorkspace.Visibility=manual||actors?Visibility.Collapsed:Visibility.Visible;
+        RouteWorkspace.Visibility=manual||actors||video?Visibility.Collapsed:Visibility.Visible;
         ManualWorkspace.Visibility=manual?Visibility.Visible:Visibility.Collapsed;
         ActorsWorkspace.Visibility=actors?Visibility.Visible:Visibility.Collapsed;
+        VideoWorkspace.Visibility=video?Visibility.Visible:Visibility.Collapsed;
         _session.SetManualPreviewVisible(IsVisible&&manual);
         _session.SetActorsPreviewVisible(IsVisible&&actors);
         UpdateMotionLayout();

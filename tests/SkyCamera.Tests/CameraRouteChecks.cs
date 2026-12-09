@@ -112,6 +112,14 @@ internal static class CameraRouteChecks
         check(Vector3.Distance(Direction(),Vector3.Normalize(mixed.Target.Position-Position()))<.0001,"soft-to-strict target transition reaches exact strict aim at the shared keyframe");protocol.Command(4,CancellationToken.None);
         CameraRouteContinuityChecks.Native(check,Start,elapsed=>Step(elapsed),Position,offset=>R(camera+offset),()=>protocol.Command(4,CancellationToken.None));
         CameraRouteSegmentChecks.Native(check,Start,elapsed=>Step(elapsed),Position,Direction,offset=>R(camera+offset),()=>protocol.Command(4,CancellationToken.None));
+        var blendPause=Line(1) with{Points=[Line().Points[0],Line().Points[1] with{Aim=CameraRouteAim.Strict,Hold=.5f}]};
+        Start(blendPause);Step(400000);protocol.Command(2,CancellationToken.None);var pausedAim=Direction();var pausedTime=protocol.Read().Seconds;
+        for(int n=0;n<12;n++)Step();
+        check(Vector3.Distance(pausedAim,Direction())<.0001&&protocol.Read().Seconds==pausedTime,
+            "pause freezes an in-progress lock blend and its timeline");
+        protocol.Command(3,CancellationToken.None);Step(100000);
+        check(Vector3.Distance(pausedAim,Direction())>.001&&protocol.Read().Seconds>pausedTime,
+            "resume continues the lock blend from its paused progress");protocol.Command(4,CancellationToken.None);
         var cutPause=Line(1) with{Points=Line(1).Points.Select((p,n)=>p with{Path=CameraRoutePath.Cut,Hold=n==1?1:0}).ToArray()};
         Start(cutPause);Step(250000);protocol.Command(2,CancellationToken.None);double cutTime=protocol.Read().Seconds;
         for(int n=0;n<20;n++)Step(100000);

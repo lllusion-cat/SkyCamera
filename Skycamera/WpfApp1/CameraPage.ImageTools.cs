@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Sky.Camera.ReShade;
 using InfiniteEnergy.Camera;
 
@@ -20,8 +20,6 @@ public partial class CameraPage
     }
     internal async Task<string> InstallReShadeDependenciesAsync()
     {
-        if (Dlss5Busy) throw new InvalidOperationException("请等待 DLSS5 部署或回滚完成。");
-        if (Dlss5InstalledInCurrentDirectory) throw new InvalidOperationException("请先卸载 / 回滚 DLSS5，再安装 ReShade 依赖。");
         if (_stopping || _workspace is not { } w) throw new InvalidOperationException("请先选择游戏进程。");
         if (!w.ReShadeDeployment.IsCompleted) throw new InvalidOperationException("该账号已有安装或部署操作，请等待完成。");
         var target = new ReShadeTarget(w.Target.ProcessId, w.Target.CreatedFileTime, w.Target.ImagePath);
@@ -52,7 +50,6 @@ public partial class CameraPage
     }
     internal void SetReShade(ReShadeSettings settings, ReShadeCommand command = ReShadeCommand.Parameter, ReShadeParameter parameter = ReShadeParameter.Sharpen, float value = 0)
     {
-        if (settings.Enabled && (Dlss5Busy || Dlss5InstalledInCurrentDirectory)) return;
         if (_stopping || _workspace is not { } w) return;
         EnsureReShade(w);
         w.ReShade!.Set(settings, command, parameter, value);
@@ -62,8 +59,6 @@ public partial class CameraPage
         => w.ReShade ??= new(new(w.Target.ProcessId, w.Target.CreatedFileTime, w.Target.ImagePath), w.ReShadePreferences, new CameraReShadeCaptureSource(w.Target));
     internal async Task<string> DeployReShadeAsync()
     {
-        if (Dlss5Busy) return "请等待 DLSS5 部署或回滚完成。";
-        if (Dlss5InstalledInCurrentDirectory) return "请先卸载 / 回滚 DLSS5，再修复 ReShade Add-on。";
         if (_stopping || _workspace is not { } w) return "请先选择游戏进程。";
         if (!w.ReShadeDeployment.IsCompleted) return "该账号正在安装或部署，请等待完成。";
         var target = new ReShadeTarget(w.Target.ProcessId, w.Target.CreatedFileTime, w.Target.ImagePath);

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -16,8 +16,9 @@
     <Resource Include="Assets/SkyCamera.ico" />
     <Resource Include="Assets/SkyCamera.png" />
     <Content Include="../native/SkyCamera.Monitor.dll" Link="SkyCamera.Monitor.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets/Models/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets/Models/realesr-general-x4v3.onnx;Assets/Models/RIFE/**/*;Assets/Models/README.md;Assets/Models/*LICENSE*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../ReShade/Presets/*.ini" Link="ReShade/Presets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../ReShade/Effects/**/*" Link="ReShade/Effects/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../ReShade/*.md;../ReShade/*.example.ini" Link="ReShade/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../ReShade/bin/SkyCamera.ReShade.addon64" Link="ReShade/SkyCamera.ReShade.addon64" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
@@ -28,7 +29,7 @@
     <ProjectReference Include="../Update.Contracts/SkyCamera.Update.Contracts.csproj" />
   </ItemGroup>
   <Target Name="BuildReShadeAddon" BeforeTargets="PrepareForBuild"
-          Inputs="../../SkyTool/WpfApp1/Core/Camera/ReShade/SkyCameraReShadeAddon.cpp;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadeRuntimeState.h;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadeProtocol.h;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadeCaptureRenderer.h;../../SkyTool/WpfApp1/Core/Camera/CameraReShadeCaptureNative.h;../ThirdParty/ReShade/include/reshade.hpp;../ThirdParty/ReShade/include/reshade_overlay.hpp;../ThirdParty/ReShade/include/imgui.h;../ReShade/build-addon.ps1"
+          Inputs="../../SkyTool/WpfApp1/Core/Camera/ReShade/SkyCameraReShadeAddon.cpp;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadePresetCatalog.h;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadeRuntimeState.h;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadeProtocol.h;../../SkyTool/WpfApp1/Core/Camera/ReShade/ReShadeCaptureRenderer.h;../../SkyTool/WpfApp1/Core/Camera/CameraReShadeCaptureNative.h;../ThirdParty/ReShade/include/reshade.hpp;../ThirdParty/ReShade/include/reshade_overlay.hpp;../ThirdParty/ReShade/include/imgui.h;../ReShade/build-addon.ps1"
           Outputs="../ReShade/bin/SkyCamera.ReShade.addon64">
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)../ReShade/build-addon.ps1&quot;" />
   </Target>

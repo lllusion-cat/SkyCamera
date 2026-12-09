@@ -6,8 +6,11 @@ namespace InfiniteEnergy
     internal static class LocalActorResolver
     {
         internal static LocalActorTarget Resolve(ActivityMemory memory, ActivityLayout layout)
+            => Resolve(memory.Read, memory.ModuleBase, layout);
+
+        internal static LocalActorTarget Resolve(Func<long,int,byte[]> read, long module, ActivityLayout layout)
         {
-            long module = memory.ModuleBase;
+            var memory = new ActorMemory(read);
             long context = memory.Pointer(checked(module + layout.ContextGlobal), "游戏全局对象");
             if (memory.Pointer(context, "游戏全局对象类型") != checked(module + layout.ContextVtable))
                 throw new InvalidDataException("游戏全局对象校验失败");
@@ -44,6 +47,25 @@ namespace InfiniteEnergy
                 || memory.Pointer(checked(module + layout.ContextGlobal), "游戏全局对象") != context)
                 throw new InvalidDataException("场景角色正在切换，等待稳定");
             return new LocalActorTarget(context, player, avatar, position);
+        }
+        private sealed class ActorMemory(Func<long,int,byte[]> read)
+        {
+            internal byte[] Read(long address,int count)
+            {
+                if(address<0x10000 || count<1 || address>0x00007FFFFFFFFFFF-count)
+                    throw new InvalidDataException("角色数据地址无效");
+                byte[] bytes=read(address,count);
+                if(bytes==null || bytes.Length!=count) throw new InvalidDataException("角色数据读取不完整");
+                return bytes;
+            }
+            internal byte Byte(long address)=>Read(address,1)[0];
+            internal long Pointer(long address,string field)
+            {
+                long pointer=BitConverter.ToInt64(Read(address,8),0);
+                if(pointer<0x10000 || pointer>0x00007FFFFFFFEFFF)
+                    throw new InvalidDataException($"{field}指针无效（字段 0x{address:X}，值 0x{pointer:X}），等待角色加载");
+                return pointer;
+            }
         }
     }
     internal sealed record LocalActorTarget(long Context, long Player, long Avatar, long Position);

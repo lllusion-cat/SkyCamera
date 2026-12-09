@@ -4,6 +4,8 @@
   <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Imaging/Sky.Camera.Imaging.csproj"/>
   <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.ReShade/Sky.Camera.ReShade.csproj"/><ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Services/Sky.Camera.Services.csproj"/>
   <Content Include="../../Skycamera/WpfApp1/Assets/Models/*" Link="Assets/Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="../../Skycamera/ReShade/Presets/*.ini" Link="ReShade/Presets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="../../Skycamera/ReShade/Effects/**/*" Link="ReShade/Effects/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
  </ItemGroup>
  <Target Name="BuildProtocolFixture" BeforeTargets="Build">
   <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)../../Skycamera/ReShade/build-addon.ps1&quot;" />

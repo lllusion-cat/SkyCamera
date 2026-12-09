@@ -14,10 +14,18 @@ internal static class CameraCompatibilityChecks
             using var process = Process.GetProcessById(pid);
             var target = GameProcessIdentity.Capture(process);
             var report = CameraCompatibilityChecker.Check(target);
+            Sky.Camera.ReShade.ReShadeCaptureTarget? capture = null;
+            string captureError = null;
+            if (report.Interfaces.Any(x => x.Id == "capture" && x.Passed)
+                && report.Interfaces.Any(x => x.Id == "actor" && x.Passed))
+                try { using var source = new CameraReShadeCaptureSource(target); capture = source.Read(); }
+                catch (Exception ex) { captureError = ex.Message; }
             File.WriteAllText(Path.Combine(folder,"compatibility-live.json"),System.Text.Json.JsonSerializer.Serialize(
-                new { target.ProcessId, target.CreatedFileTime, report, Writes = false },new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                new { target.ProcessId, target.CreatedFileTime, report, capture, captureError, Writes = false },new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             foreach(var item in report.Interfaces)Console.WriteLine($"{(item.Passed?"PASS":"FAIL")} {item.Id}: {item.Name}: {item.Reason}");
-            return report.Passed ? 0 : 1;
+            if (capture.HasValue) Console.WriteLine("PASS runtime ReShade capture lease (read-only)");
+            if (captureError != null) Console.WriteLine("FAIL runtime ReShade capture: " + captureError);
+            return report.Passed && capture.HasValue ? 0 : 1;
         } catch(Exception ex) {
             File.WriteAllText(Path.Combine(folder,"error.json"),System.Text.Json.JsonSerializer.Serialize(new {Error=ex.Message,Writes=false}));
             Console.Error.WriteLine(ex.Message);return 1;
@@ -56,6 +64,7 @@ internal static class CameraCompatibilityChecks
     }
     internal static void Run(Action<bool,string> check)
     {
+        RuntimeCapture(check);
         void Reject<T>(Action action,string label) where T:Exception
         { try { action(); } catch(T) { check(true,label); return; } throw new Exception(label); }
         InterfaceCheck Good(string id) => new(id,id,_=>{});
@@ -205,6 +214,65 @@ internal static class CameraCompatibilityChecks
 
     private sealed class ImmediateProgress<T>(Action<T> report) : IProgress<T>
     { public void Report(T value)=>report(value); }
+
+    private static void RuntimeCapture(Action<bool,string> check)
+    {
+        var fixture = new Fixture();
+        CameraCompatibilityChecker Checker(Func<long,int,byte[]> read = null) =>
+            new(Fixture.Module, read ?? fixture.Read, fixture.Range, _ => { });
+        var checker = Checker();
+        var capture = checker.ReadCaptureTarget();
+        check(capture.Module == (ulong)Fixture.Module && capture.Context == (ulong)Fixture.Context
+            && capture.Player == (ulong)Fixture.Player && capture.Renderer == 0x260000000UL && capture.Heartbeat > 0,
+            "runtime capture uses verified interfaces without an executable hash or version parameter");
+        foreach (long site in new[] { CameraHookCode.Site, CameraRecordingHookCode.FpsSite, CameraSceneController.BindSite })
+        {
+            long address = Fixture.Module + site; byte saved = fixture.Data[address]; fixture.Data[address] ^= 0xFF;
+            check(checker.ReadCaptureTarget().Player == capture.Player,
+                "runtime capture allows unrelated camera hooks already owned by the tool: " + site.ToString("X"));
+            fixture.Data[address] = saved;
+        }
+        void RejectChange(long address, byte[] value, string name)
+        {
+            byte[] saved = fixture.Read(address, value.Length); fixture.Put(address, value);
+            bool rejected = false;
+            try { checker.ReadCaptureTarget(); } catch (InvalidDataException) { rejected = true; }
+            check(rejected, name); fixture.Put(address, saved);
+            check(checker.ReadCaptureTarget().Player == capture.Player, name + " recovers after interfaces become valid");
+        }
+        foreach (var (rva, _) in CameraCompatibilityChecker.CaptureAnchors)
+        {
+            RejectChange(Fixture.Module + rva, [0xCC], "runtime capture rechecks native capture anchor " + rva.ToString("X"));
+            fixture.Denied = Fixture.Module + rva;
+            bool rejected = false;
+            try { checker.ReadCaptureTarget(); } catch (InvalidDataException) { rejected = true; }
+            check(rejected, "runtime capture refuses nonexecutable native capture entry"); fixture.Denied = 0;
+        }
+        RejectChange(Fixture.Player + 0xB930, [0], "runtime capture refuses foreign actor");
+        RejectChange(Fixture.Position, BitConverter.GetBytes(float.NaN), "runtime capture refuses invalid position");
+        RejectChange(0x230000658, BitConverter.GetBytes(Fixture.Player + 8), "runtime capture refuses foreign scene node");
+        RejectChange(0x290002F18, [2], "runtime capture refuses invalid recording state");
+        RejectChange(Fixture.Backend + 0x1020, BitConverter.GetBytes(-1), "runtime capture refuses negative texture count");
+        RejectChange(Fixture.Backend + 0x1020, BitConverter.GetBytes(65537), "runtime capture refuses oversized texture count");
+        RejectChange(Fixture.Module + 0x24D0228, BitConverter.GetBytes(Fixture.Module + 0x1FE4F08), "runtime capture refuses photo vtable mismatch");
+        RejectChange(Fixture.Module + 0x24D02D0, BitConverter.GetBytes(Fixture.Module + 0x1FE5AA8), "runtime capture refuses recording vtable mismatch");
+        RejectChange(Fixture.Module + 0x4868340, BitConverter.GetBytes(Fixture.Backend + 8), "runtime capture refuses renderer global mismatch");
+        RejectChange(Fixture.Backend, BitConverter.GetBytes(Fixture.Module + 0x24D6568), "runtime capture refuses backend type mismatch");
+        bool shortRead = false;
+        try { Checker((_, _) => []).ReadCaptureTarget(); } catch (IOException) { shortRead = true; }
+        check(shortRead, "runtime capture rejects incomplete reads");
+        int rendererReads = 0; bool handover = false;
+        try {
+            Checker((at, size) => at == Fixture.Context + 0x1C0 && ++rendererReads == 4
+                ? BitConverter.GetBytes(0x260000008L) : fixture.Read(at, size)).ReadCaptureTarget();
+        } catch (InvalidDataException) { handover = true; }
+        check(handover, "runtime capture never publishes a renderer changed during validation");
+        using var self = Process.GetCurrentProcess();
+        using var source = new CameraReShadeCaptureSource(GameProcessIdentity.Capture(self));
+        source.Dispose(); bool disposed = false;
+        try { source.Read(); } catch (ObjectDisposedException) { disposed = true; }
+        check(disposed, "disposed capture source cannot reopen its process connection");
+    }
 
     private sealed class Fixture
     {

@@ -30,7 +30,7 @@ public sealed class ReShadeDependencyInstaller
     private static readonly SemaphoreSlim InstallGate = new(1, 1);
     private readonly HttpClient _http;
     private readonly string _cache;
-    private static readonly HashSet<string> EffectFiles = new(StringComparer.OrdinalIgnoreCase) { "LumaSharpen.fx", "Tonemap.fx", "Curves.fx", "FilmGrain.fx", "qUINT_bloom.fx" };
+    private static readonly HashSet<string> EffectFiles = new(ReShadePresets.EffectFiles,StringComparer.OrdinalIgnoreCase);
     internal Func<string, string, IProgress<ReShadeInstallProgress>?, Task> RunInstaller { get; set; } = RunOfficialInstallerAsync;
     internal Func<string, bool> RuntimeInstalled { get; set; } = IsRuntimeInstalled;
 
@@ -52,7 +52,7 @@ public sealed class ReShadeDependencyInstaller
             try {
                 foreach (var download in Downloads.Skip(1)) ExtractEffects(files[download.Name], staging, download.Name);
                 ValidateEffects(staging);
-                foreach (string file in new[] { "SkyCamera.ReShade.addon64", "Presets/Clear.ini", "Presets/Dream.ini", "Presets/Cinema.ini" })
+                foreach (string file in new[] { "SkyCamera.ReShade.addon64" }.Concat(ReShadePresets.FileNames.Select(name=>"Presets/"+name)))
                     if (!File.Exists(Path.Combine(payloadDirectory, file))) throw new FileNotFoundException("程序发布包不完整，请重新解压后安装。", file);
                 cancellationToken.ThrowIfCancellationRequested();
                 string backup = Path.Combine(root, "SkyCamera-ReShade-Backup", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-install-" + Guid.NewGuid().ToString("N")[..8]);
@@ -65,7 +65,7 @@ public sealed class ReShadeDependencyInstaller
                     await RunInstaller(files[Downloads[0].Name], gameExecutable, progress).ConfigureAwait(false);
                     if (!RuntimeInstalled(gameExecutable)) throw new IOException("官方安装器已结束，但 Vulkan 层或游戏登记未通过复检。请查看 ReShade 安装日志后重试。");
                 }
-                progress?.Report(new("正在部署效果库、Add-on 和三个预设…", false));
+                progress?.Report(new("正在部署效果库、Add-on 和七个预设…", false));
                 string destination = Path.Combine(root, "reshade-shaders", "SkyCamera");
                 ReShadeDeployment.EnsureInside(root, destination);
                 foreach (string source in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)) {

@@ -29,11 +29,10 @@ internal sealed class CameraCalibrationReader : IDisposable
         try
         {
             target.Require(_process);
+            CameraCompatibilityChecker.RequireCalibrationInterfaces(target);
             using var image = File.OpenRead(target.ImagePath);
-            _hash = Convert.ToHexString(SHA256.HashData(image));
-            if (!GameImageVersions.Matches(_hash, _layout.ImageSha256)) throw new InvalidDataException("游戏版本未通过本地角色定位校验，未读取校准数据");
+            // 已验证布局的存档键，不是实际 EXE 摘要；不跨未知布局复用校准数据。
             _hash = _layout.ImageSha256;
-            image.Position = 0;
             _sections = Sections(image);
             _handle = OpenProcess(0x0410, false, target.ProcessId);
             if (_handle.IsInvalid) throw Error("无法只读连接游戏，请以管理员身份重新打开 SkyCamera");

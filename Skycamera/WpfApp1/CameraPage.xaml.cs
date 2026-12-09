@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -589,7 +589,6 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     {
         FlushConfig();
         _stopping = true;
-        await DrainDlss5Async();
         await _unboundImageRepair.StopAsync();
         foreach (var workspace in _workspaces.Values) { workspace.Cancellation?.Cancel(); workspace.ReShadeInstallCancellation?.Cancel(); }
         foreach (var workspace in _workspaces.Values)

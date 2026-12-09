@@ -38,6 +38,10 @@ internal static class ReShadeEffectsLive
             ("clear", ReShadeSettings.Preset(0, true)),
             ("dream", ReShadeSettings.Preset(1, true)),
             ("cinema", ReShadeSettings.Preset(2, true)),
+            ("high-contrast", ReShadeSettings.Preset(3, true)),
+            ("cyberpunk", ReShadeSettings.Preset(4, true)),
+            ("competitive", ReShadeSettings.Preset(5, true)),
+            ("monochrome", ReShadeSettings.Preset(6, true)),
             ("parameter", ReShadeSettings.Preset(0, true) with { Saturation = -.8f, Contrast = .35f }),
             ("disabled-again", ReShadeSettings.Preset(0, false)),
             ("reenabled", ReShadeSettings.Preset(0, true))
@@ -62,8 +66,8 @@ internal static class ReShadeEffectsLive
                     confirmed = packet.Status == ReShadeStatus.Applied && packet.AppliedSequence == sequence && packet.MissingMask == 0
                         && packet.ApiVersion == 20 && packet.ActualEnabled == (settings.Enabled ? 1u : 0u)
                         && now >= packet.AddonHeartbeat && now - packet.AddonHeartbeat < 3000;
-                    File.WriteAllText(Path.Combine(directory, "progress.json"), JsonSerializer.Serialize(new { label, confirmed, sequence, settings, packet.Status, packet.AppliedSequence, packet.ActualEnabled, packet.MissingMask }));
-                    if (confirmed && timer.Elapsed.TotalSeconds >= 4 && File.Exists(next)) break;
+                    try {File.WriteAllText(Path.Combine(directory, "progress.json"), JsonSerializer.Serialize(new { label, confirmed, sequence, settings, packet.Status, packet.AppliedSequence, packet.ActualEnabled, packet.MissingMask }));}catch(IOException){}
+                    if (confirmed && timer.Elapsed.TotalSeconds >= 4 && (File.Exists(next)||File.Exists(Path.Combine(directory,"auto.request")))) break;
                     Thread.Sleep(100);
                 } while (timer.Elapsed.TotalSeconds < 20);
                 if (!confirmed) throw new IOException("Game did not confirm stage: " + label);

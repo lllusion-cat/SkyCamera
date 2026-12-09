@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><EnableDefaultPageItems>false</EnableDefaultPageItems></PropertyGroup>
 <ItemGroup>
 <Compile Include="../WpfApp1/*.cs" Exclude="../WpfApp1/App.xaml.cs;../WpfApp1/AssemblyInfo.cs" Link="%(Filename)%(Extension)"/>
@@ -14,6 +14,6 @@
 <ProjectReference Include="../Update.Contracts/SkyCamera.Update.Contracts.csproj"/>
 <ProjectReference Include="../Update.Client/SkyCamera.Update.Client.csproj"/>
 <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Imaging/Sky.Camera.Imaging.csproj"/>
+<ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Video/Sky.Camera.Video.csproj"/>
 <ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.ReShade/Sky.Camera.ReShade.csproj"/>
-<ProjectReference Include="../../SkyTool/CameraModules/Sky.Camera.Dlss5/Sky.Camera.Dlss5.csproj"/>
 </ItemGroup></Project>

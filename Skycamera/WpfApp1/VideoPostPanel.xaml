@@ -1,0 +1,46 @@
+﻿<UserControl x:Class="WpfApp1.VideoPostPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="0,0,12,16" MaxWidth="1100" HorizontalAlignment="Stretch">
+   <TextBlock Text="视频后处理" FontSize="22" FontWeight="SemiBold"/>
+   <TextBlock Text="{Binding PipelineDescription}" TextWrapping="Wrap" Margin="0,8,0,6" FontSize="15"/>
+   <TextBlock Text="仅对原分辨率画面插帧，提高流畅度。保留原片与音轨，另存处理结果；无需连接游戏。" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+   <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="16" Margin="0,16,0,12">
+    <StackPanel IsEnabled="{Binding CanEdit}">
+     <Button Content="选择游戏录像" Command="{Binding SelectInputCommand}" HorizontalAlignment="Left" AutomationProperties.Name="选择游戏录像"/>
+     <TextBlock Text="{Binding SelectedVideo}" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.Name="已选录像文件名"/>
+     <TextBlock Text="输入默认打开游戏设置中的录像目录；修复结果自动放入同目录的“高清修复”文件夹。" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+     <WrapPanel Margin="0,8,0,0">
+      <StackPanel Margin="0,0,24,10"><TextBlock Text="插帧倍数" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/><ComboBox Width="160" ItemsSource="{Binding FactorChoices}" SelectedItem="{Binding InterpolationFactor}" AutomationProperties.Name="RIFE 插帧倍数"/></StackPanel>
+      <StackPanel Margin="0,0,0,10"><TextBlock Text="RIFE 核心分块（像素）" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,6"/><ComboBox Width="180" ItemsSource="{Binding TileChoices}" SelectedItem="{Binding RifeTileSize}" AutomationProperties.Name="RIFE 分块大小"/></StackPanel>
+     </WrapPanel>
+     <TextBlock Text="RIFE 核心分块默认 512×512。若处理 4K 视频遇到显存不足，请降低此数值。" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"/>
+     <TextBlock Text="{Binding PerformanceHint}" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,0,8" AutomationProperties.Name="插帧性能提示"/>
+     <TextBlock Text="{Binding ProcessingFormulaNote}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" AutomationProperties.Name="分辨率与帧率计算备注"/>
+     <TextBlock Text="提示：处理 4K/60fps 视频时请确保显存充足。实际耗时取决于设备、视频帧数和插帧倍数；120fps 原片再做 2× 将输出约 240fps，短视频也可能包含数千帧。CPU 回退时会明显变慢。" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </StackPanel>
+   </Border>
+   <Expander Header="模型、临时目录与 FFmpeg" Margin="0,0,0,12" IsExpanded="False">
+    <StackPanel Margin="12" IsEnabled="{Binding CanEdit}">
+     <TextBlock Text="模型根目录（已随程序内置，开始处理时加载）" Margin="0,0,0,6"/>
+     <DockPanel><Button DockPanel.Dock="Right" Content="选择目录" Command="{Binding SelectModelsCommand}" Margin="8,0,0,0"/><TextBox Text="{Binding ModelRoot, UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
+     <TextBlock Text="临时目录（留空则放在输出目录旁；预先检查磁盘余量）" Margin="0,12,0,6"/>
+     <DockPanel><Button DockPanel.Dock="Right" Content="选择目录" Command="{Binding SelectWorkCommand}" Margin="8,0,0,0"/><TextBox Text="{Binding WorkRoot, UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
+     <TextBlock Text="FFmpeg" Margin="0,12,0,6"/>
+     <DockPanel><Button DockPanel.Dock="Right" Content="选择程序" Command="{Binding SelectFfmpegCommand}" Margin="8,0,0,0"/><TextBox Text="{Binding FfmpegPath, UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
+     <TextBlock Text="FFprobe" Margin="0,12,0,6"/>
+     <DockPanel><Button DockPanel.Dock="Right" Content="选择程序" Command="{Binding SelectFfprobeCommand}" Margin="8,0,0,0"/><TextBox Text="{Binding FfprobePath, UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
+     <TextBlock Text="视频仅需要 RIFE/rife49.onnx，已随程序内置。FFmpeg 需包含 libx264，可放在程序 Tools/ffmpeg 中或使用现有安装。" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </StackPanel>
+   </Expander>
+   <WrapPanel><ui:Button Content="开始处理" Appearance="Primary" Command="{Binding StartCommand}" Margin="0,0,8,8"/><Button Content="取消" Command="{Binding CancelCommand}" Margin="0,0,8,8"/><Button Content="打开输出位置" Command="{Binding OpenOutputCommand}" Margin="0,0,0,8"/></WrapPanel>
+   <TextBlock Text="{Binding Stage}" FontWeight="SemiBold" Margin="0,8,0,8"/>
+   <TextBlock Text="{Binding ExecutionBackend}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.Name="RIFE 实际推理设备"/>
+   <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="8"/>
+   <WrapPanel Margin="0,10,0,0">
+    <TextBlock Text="{Binding ElapsedText}" Margin="0,0,20,4" AutomationProperties.Name="视频处理已用时间"/>
+   </WrapPanel>
+   <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,10,0,12" AutomationProperties.Name="视频后处理状态"/>
+   <Expander Header="推理日志与回退提示" IsExpanded="True"><TextBox Text="{Binding Notices, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="220" VerticalScrollBarVisibility="Auto" Margin="8"/></Expander>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

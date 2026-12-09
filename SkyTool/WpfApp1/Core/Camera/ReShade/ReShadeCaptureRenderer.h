@@ -190,9 +190,10 @@ private:
         textures.push_back(s); budget+=size; return &textures.back();
     }
 public:
-    resource filter(runtime *r,command *cmd,resource source,uint32_t subresource,const std::array<reshade::api::effect_technique,5> &techniques,uint32_t sequence,bool recording) {
+    template<class TechniqueList> resource filter(runtime *r,command *cmd,resource source,uint32_t subresource,const TechniqueList &techniques,uint32_t sequence,bool recording) {
         if (busy || subresource || !compatible(r,cmd)) return {};
         std::lock_guard<std::recursive_mutex> lock(mutex);
+        if(techniques.empty()){error=1;return {};}
         auto found=images.find({r->get_device(),source.handle}); if (found==images.end()) return {};
         if (found->second.host_filtered) return {}; // 直接映射的照片已经处理，后续复制不能再叠一遍。
         auto kind=found->second.kind;
@@ -216,7 +217,7 @@ public:
         if (recording) ++videos; else ++photos;
         return s->image;
     }
-    bool filter_host_read(runtime *r,command *cmd,resource source,usage before,usage after,const std::array<reshade::api::effect_technique,5> &techniques,uint32_t sequence,bool verified_native=false) {
+    template<class TechniqueList> bool filter_host_read(runtime *r,command *cmd,resource source,usage before,usage after,const TechniqueList &techniques,uint32_t sequence,bool verified_native=false) {
         if(busy || !compatible(r,cmd) || (after!=usage::general && after!=usage::cpu_access))return false;
         std::lock_guard<std::recursive_mutex> lock(mutex);
         auto found=images.find({r->get_device(),source.handle});
@@ -246,7 +247,7 @@ public:
     }
     // 返回值表示接管了原生 end 命令，而非照片效果已经成功；即使效果尚未就绪，
     // 也必须避免游戏第二次结束同一个 pass。此时保留原始照片。
-    bool finish_mapped_photo(runtime *r,command *cmd,resource source,const std::array<reshade::api::effect_technique,5> &techniques,uint32_t sequence,bool verified_native) {
+    template<class TechniqueList> bool finish_mapped_photo(runtime *r,command *cmd,resource source,const TechniqueList &techniques,uint32_t sequence,bool verified_native) {
         if(!verified_native || busy || !source.handle || !compatible(r,cmd))return false;
         std::lock_guard<std::recursive_mutex> lock(mutex);
         auto found=images.find({r->get_device(),source.handle});
@@ -258,7 +259,7 @@ public:
         catch(...) { error=2; }
         return true;
     }
-    void warm(runtime *r,const std::array<reshade::api::effect_technique,5> &techniques) {
+    template<class TechniqueList> void warm(runtime *r,const TechniqueList &techniques) {
         if(busy)return;
         std::lock_guard<std::recursive_mutex> lock(mutex);
         using namespace reshade::api;

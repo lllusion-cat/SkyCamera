@@ -29,7 +29,8 @@ internal static partial class Program
     {
         if (args.Length == 4 && args[0] == "--prepare-release") return await PrepareRelease(args[1], args[2], args[3]);
         string workspace = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
-        string testRoot = Path.Combine(workspace, "Skycamera/.build-temp/oss-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(testRoot);
+        string fixtureBase = Environment.GetEnvironmentVariable("SKYCAMERA_TEST_ROOT") ?? Path.Combine(workspace, "Skycamera/.build-temp");
+        string testRoot = Path.Combine(fixtureBase, "oss-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(testRoot);
         try
         {
             var defaults = new UpdateSourceOptions(); defaults.Validate();

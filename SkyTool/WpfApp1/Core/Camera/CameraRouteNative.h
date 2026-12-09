@@ -101,6 +101,25 @@ static void RoutePosition(RouteState* r,unsigned i,float t){
     float t2=t*t,t3=t2*t,h0=2*t3-3*t2+1,h1=t3-2*t2+t,h2=-2*t3+3*t2,h3=t3-t2;
     r->x=a->x+h2*(b->x-a->x)+h1*m0[0]+h3*m1[0];r->y=a->y+h2*(b->y-a->y)+h1*m0[1]+h3*m1[1];r->z=a->z+h2*(b->z-a->z)+h1*m0[2]+h3*m1[2];
 }
+// Each endpoint owns its follow history. Blending the displayed view back into
+// a soft target's history would otherwise add lag at every keyframe boundary.
+// reserved[1..4] hold two fixed-target angle pairs; reserved[5] identifies them.
+static bool RouteAim(ZoomState* s,RouteState* r,unsigned index,unsigned slot,U64 camera,U64 node,float dt,bool initialized,float& yaw,float& pitch){
+    RoutePoint* p=&r->points[index];
+    float* history=(float*)&r->reserved[1+slot*2];
+    if(p->aim==1||p->aim==2){
+        float x=p->tx-r->x,y=p->ty-r->y,z=p->tz-r->z;
+        if(x*x+y*y+z*z>.0025f){yaw=Atan2(x,z);pitch=Atan2(-y,Root(x*x+z*z));}
+        else if(initialized){yaw=history[0];pitch=history[1];}
+        else if(r->initialized){yaw=r->yaw;pitch=r->pitch;}
+        if(p->aim==2&&initialized){float alpha=dt>0?1-Decay(dt/.18f):0;yaw=Wrap(history[0]+Wrap(yaw-history[0])*alpha);pitch=RouteLerp(history[1],pitch,alpha);}
+    }else if(p->aim>=3){
+        float cp=Cos(pitch),x=Sin(yaw)*cp,y=-Sin(pitch),z=Cos(yaw)*cp;
+        if(!PlayerAimWith(RoutePlayer(s,index),s,camera,node,2,r->x,r->y,r->z,x,y,z))return false;
+        yaw=Atan2(x,z);pitch=Atan2(-y,Root(x*x+z*z));
+    }
+    history[0]=yaw;history[1]=pitch;return true;
+}
 static bool RouteFrame(ZoomState* s,U64 camera,U64 node,float& fov){
     RouteState* r=Route(s);int cmd=r->command;
     if(cmd==-1)return false; // busy publication; only after previous route acknowledgement
@@ -113,7 +132,7 @@ static bool RouteFrame(ZoomState* s,U64 camera,U64 node,float& fov){
     U64 now=0;if(!s->counter||!s->frequency||!s->counter(&now)){r->status=4;r->command=0;return false;}
     r->sequence++;
     float dt=0;
-    if(cmd==1){r->seconds=0;r->initialized=0;r->reserved[0]=0;r->status=1;r->tick=now;FocusInvalidate((FocusState*)((char*)s+392),12);}
+    if(cmd==1){r->seconds=0;r->initialized=0;r->reserved[0]=0;r->reserved[5]=0;r->status=1;r->tick=now;FocusInvalidate((FocusState*)((char*)s+392),12);}
     else if(now<r->tick||now-r->tick>s->frequency/2){r->status=2;} // long stalls pause, never jump across a cut
     else if(r->status==1)dt=(float)((double)(now-r->tick)/(double)s->frequency);
     if(cmd==2){r->status=2;dt=0;}if(cmd==3){r->status=1;r->reserved[0]=0;dt=0;}
@@ -129,35 +148,38 @@ static bool RouteFrame(ZoomState* s,U64 camera,U64 node,float& fov){
     r->index=i;RoutePoint* a=&r->points[i];RoutePoint* b=&r->points[i+1<r->count?i+1:i];
     bool hadView=r->initialized!=0;float lastYaw=r->yaw,lastPitch=r->pitch;
     bool cut=false;for(unsigned n=previousIndex;n<i&&n<r->count;n++)if(r->points[n].path==2)cut=true;
-    if(cut){r->initialized=0;PlayerTrack* selected=RoutePlayer(s,i);if(selected)selected->consumed=0;}
+    if(cut){r->initialized=0;r->reserved[5]=0;PlayerTrack* selected=RoutePlayer(s,i);if(selected)selected->consumed=0;}
     for(unsigned n=i?i-1:0;n<r->count&&n<=i+2;n++)if(!RoutePointValid(&r->points[n])){r->status=4;r->sequence++;if(r->command==cmd)r->command=0;return false;}
     if(i+1<r->count){float t=a->ease||!a->path?u:RouteArcTime(a,u);RoutePosition(r,i,t);}
     else{r->x=a->x;r->y=a->y;r->z=a->z;}
     float yaw=Wrap(RouteChannelSample(r,i,0,u)),pitch=RouteChannelSample(r,i,1,u);
-    float vx=a->tx-r->x,vy=a->ty-r->y,vz=a->tz-r->z,dist=vx*vx+vy*vy+vz*vz;
-    // Only the outgoing keyframe selects the target. Never anticipate the next
-    // segment's target or let a global tracking choice override other segments.
-    if(a->aim==1||a->aim==2){
-        if(dist>.0025f){yaw=Atan2(vx,vz);pitch=Atan2(-vy,Root(vx*vx+vz*vz));}
-        else if(r->initialized){yaw=r->yaw;pitch=r->pitch;}
-        if(r->initialized&&a->aim==2){float alpha=dt>0?1-Decay(dt/.18f):0;yaw=Wrap(r->yaw+Wrap(yaw-r->yaw)*alpha);pitch=RouteLerp(r->pitch,pitch,alpha);}
+    if(r->reserved[5]!=i+1){
+        bool carry=r->reserved[5]==i&&i&&!cut&&(r->reserved[6]&2);
+        if(carry){r->reserved[1]=r->reserved[3];r->reserved[2]=r->reserved[4];}
+        r->reserved[5]=i+1;r->reserved[6]=carry?1:0;
     }
-    if(r->reserved[0]&&r->initialized){yaw=r->yaw;pitch=r->pitch;}
+    bool sourceReady=(r->reserved[6]&1)!=0,destinationReady=(r->reserved[6]&2)!=0;
+    // A quintic weight has zero angular switch velocity and acceleration at
+    // both ends. It is driven by route time, so pause and frame rate cannot
+    // change transition duration. Cuts never inspect their future target.
+    float weight=a->path==2?0:u*u*u*(10+u*(-15+6*u));
+    bool blendAim=a->path!=2&&(a->aim||b->aim);
+    // A locked endpoint's recorded pose is irrelevant. Feeding its recorded
+    // angle into the free endpoint would create a detour or a long seam turn.
+    if(blendAim){yaw=RouteChannel(a,0);pitch=RouteChannel(a,1);}
+    bool valid=RouteAim(s,r,i,0,camera,node,dt,sourceReady,yaw,pitch);
+    if(valid)r->reserved[6]|=1;
+    if(i+1<r->count&&a->path!=2&&u>0){
+        float nextYaw=Wrap(RouteChannelSample(r,i,0,u)),nextPitch=RouteChannelSample(r,i,1,u);
+        if(blendAim){nextYaw=RouteChannel(b,0);nextPitch=RouteChannel(b,1);}
+        bool nextValid=RouteAim(s,r,i+1,1,camera,node,dt,destinationReady,nextYaw,nextPitch);
+        valid=valid&&nextValid;
+        if(valid){yaw=Wrap(yaw+Wrap(nextYaw-yaw)*weight);pitch=RouteLerp(pitch,nextPitch,weight);}
+        if(nextValid)r->reserved[6]|=2;
+    }
+    if(!valid){r->status=2;r->reserved[0]=1;}
+    if(r->reserved[0]&&hadView){yaw=lastYaw;pitch=lastPitch;}
     float cp=Cos(pitch);r->dx=Sin(yaw)*cp;r->dy=-Sin(pitch);r->dz=Cos(yaw)*cp;
-    PlayerTrack* tracking=a->aim>=3?RoutePlayer(s,i):0;
-    if(a->aim==4&&tracking&&r->initialized&&i!=previousIndex&&!cut&&tracking->consumed!=tracking->generation&&tracking->status!=2){
-        // A soft segment starts from the displayed previous view. Cuts and
-        // initial playback deliberately snap to their own first target pose.
-        float lastCos=Cos(r->pitch);tracking->dx=Sin(r->yaw)*lastCos;tracking->dy=-Sin(r->pitch);tracking->dz=Cos(r->yaw)*lastCos;
-        tracking->camera=camera;tracking->node=node;tracking->tick=now;tracking->consumed=tracking->generation;
-    }
-    if(a->aim>=3&&PlayerAimWith(tracking,s,camera,node,2,r->x,r->y,r->z,r->dx,r->dy,r->dz)){
-        r->reserved[0]=0;
-        yaw=Atan2(r->dx,r->dz);pitch=Atan2(-r->dy,Root(r->dx*r->dx+r->dz*r->dz));
-    }else if(a->aim>=3){
-        r->status=2;r->reserved[0]=1;
-        if(hadView){yaw=lastYaw;pitch=lastPitch;cp=Cos(pitch);r->dx=Sin(yaw)*cp;r->dy=-Sin(pitch);r->dz=Cos(yaw)*cp;}
-    }
     r->yaw=yaw;r->pitch=pitch;r->initialized=1;
     float norm=Root(r->dx*r->dx+r->dy*r->dy+r->dz*r->dz);r->dx/=norm;r->dy/=norm;r->dz/=norm;
     r->roll=Wrap(RouteChannelSample(r,i,2,u));r->zoom=RouteChannelSample(r,i,3,u);

@@ -117,8 +117,12 @@ jobs:
       - name: Build installation and update assets
         run: |
           $ErrorActionPreference = 'Stop'
+          $videoTools = & ./tools/Get-ReleaseVideoTools.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'skycamera-ffmpeg')
+          if (!(Test-Path -LiteralPath (Join-Path $videoTools 'ffmpeg.exe'))) { throw 'Pinned FFmpeg distribution is unavailable.' }
+          $model = 'Skycamera/WpfApp1/Assets/Models/RIFE/rife49.onnx'
+          if ((Get-FileHash $model).Hash -ine '76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f') { throw 'Bundled RIFE model checksum mismatch.' }
           $publish = Join-Path $env:RUNNER_TEMP 'skycamera-publish'
-          & ./Skycamera/build.ps1 -OutputRoot $publish -GitHubRepository $env:UPDATE_REPOSITORY -GitHubTag $env:RELEASE_TAG -ReuseVersion
+          & ./Skycamera/build.ps1 -OutputRoot $publish -GitHubRepository $env:UPDATE_REPOSITORY -GitHubTag $env:RELEASE_TAG -ReuseVersion -FfmpegDirectory $videoTools
           if ($LASTEXITCODE -ne 0) { throw 'SkyCamera release build failed.' }
 
       - name: Verify contract, checksums and GitHub limits
@@ -147,6 +151,10 @@ jobs:
               (Get-FileHash $offline -Algorithm SHA256).Hash -ine $record.Hash) { throw 'Offline ZIP metadata failed verification.' }
           $files = @($meta.Files)
           if ($files.Count -lt 1 -or $files.Count -gt 6000 -or 'SkyCamera.exe' -cnotin $files.Path) { throw 'Incomplete target file index.' }
+          foreach ($required in @('Sky.Camera.Video.dll','Sky.Camera.Imaging.dll','Sky.Camera.ReShade.dll','Assets/Models/RIFE/rife49.onnx','Tools/ffmpeg/ffmpeg.exe','Tools/ffmpeg/ffprobe.exe','Tools/ffmpeg/LICENSE','Tools/ffmpeg/README.txt')) {
+            if ($required -cnotin $files.Path) { throw "Incomplete bundled video installation: $required" }
+          }
+          if (@($files | Where-Object { $_.Path -match '(?i)dlss|basicvsr|\.(pdb|lib|exp)$' }).Count) { throw 'Removed feature or debug files survived packaging.' }
           $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
           foreach ($file in $files) {
             if (!$seen.Add($file.Path)) { throw "Duplicate target path: $($file.Path)" }

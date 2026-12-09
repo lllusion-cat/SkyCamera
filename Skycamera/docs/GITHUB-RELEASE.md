@@ -8,7 +8,15 @@
 
 程序侧协议以 `GENERALUPDATE-OSS.md`、`updates/version.schema.json` 和 `export-oss-release.ps1` 为准。version.json 托管为公开 Release 附件，不写入仓库分支、不使用 GitHub Pages。客户端无需 PAT。
 
-客户端默认先直连，失败后依次拼接 `https://gh-proxy.com/`、`https://ghproxy.net/`、`https://ghproxy.homeboyc.cn/`，检查清单成功的线路会复用于变化文件下载；校验失败或超时继续降级。设置可以改为代理优先、调整或清空前缀。version.json 中的 URL 仍写原始 GitHub Release 附件地址，避免把全部用户绑定在某一代理上。完整安装包自带默认 `update-source.json`，已保存的自定义配置保留。
+客户端并行检查 GitHub 与三条默认代理的清单，比较有效清单中的最高产品版本；下载前对同一变化文件采样测速择优，失败自动切换。设置隐藏来源和路线编辑，已有内部自定义配置保持兼容。version.json 中的 URL 仍写原始 GitHub Release 附件地址。完整安装包自带默认 `update-source.json`。
+
+## 0.9.13.0 视频发布依赖
+
+视频仅使用原分辨率 RIFE 插帧，默认 2× / 512；不包含 BasicVSR++ 或 DLSS5。发布源码携带固定 RIFE 模型（约 20.5 MiB，低于 Git 的 100 MiB 限制），Actions 在打包前核对 SHA-256。模型与 FFmpeg 都随完整安装和增量目标文件清单发布，用户无需安装 Python 或重新下载依赖。
+
+`tools/Get-ReleaseVideoTools.ps1` 下载固定 Gyan FFmpeg 9.1 essentials ZIP，核对固定 SHA-256，再仅提取 ffmpeg.exe、ffprobe.exe、LICENSE、README.txt。FFmpeg ZIP 和 EXE 不提交 Git。CI 将工具目录传入 `build.ps1 -FfmpegDirectory`，并检查模型、工具、许可证完整及已移除功能未混入包体。CI 使用 `-ReuseVersion`，不会再次递增已提交的产品版本。
+
+GitHub 托管 runner 的基础回归覆盖 CPU 回退与分块调度；真实 DirectML 算子、NVIDIA NVENC、1080p 与双音轨逐字节检查在本地 GPU 设备验证。不能把无 GPU 的 CI 回归当成其他厂商硬件验收，完整视频实时处理亦不作保证。
 
 ## 一次性配置
 

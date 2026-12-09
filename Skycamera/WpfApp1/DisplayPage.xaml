@@ -1,4 +1,4 @@
-<Page x:Class="WpfApp1.DisplayPage"
+﻿<Page x:Class="WpfApp1.DisplayPage"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:WpfApp1" Background="Transparent" ScrollViewer.CanContentScroll="False" IsVisibleChanged="DisplayVisibilityChanged">
@@ -69,73 +69,12 @@
    <Border Style="{StaticResource SurfaceCard}" Padding="18">
     <StackPanel><TextBlock Text="运行状态" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock x:Name="StatusText" Text="请先在右上角选择游戏进程，再到“相机增强”开启注入相机。" TextWrapping="Wrap"/>
      <TextBlock Text="ReShade 连接状态" FontWeight="SemiBold" Margin="0,14,0,6"/><TextBlock x:Name="ReShadeSummary" TextWrapping="Wrap"/>
-     <WrapPanel Margin="0,10,0,0"><Button x:Name="ReShadeInstallButton" Content="安装 / 修复依赖" Click="ReShadeInstallClick" Margin="0,0,8,6"/><Button x:Name="ReShadeDeployButton" Content="仅修复 Add-on" Click="ReShadeDeployClick" Margin="0,0,8,6"/><Button Content="ReShade 官方网站" Click="ReShadeWebsiteClick" Margin="0,0,0,6"/><Button x:Name="ReShadeCancelInstall" Content="取消下载" Click="ReShadeCancelInstallClick" Visibility="Collapsed" Margin="8,0,0,6"/></WrapPanel>
+     <WrapPanel Margin="0,10,0,0"><Button x:Name="ReShadeInstallButton" Content="安装 / 修复依赖" Click="ReShadeInstallClick" Margin="0,0,8,6"/><Button x:Name="ReShadeDeployButton" Content="更新预设 / Add-on" Click="ReShadeDeployClick" Margin="0,0,8,6"/><Button Content="ReShade 官方网站" Click="ReShadeWebsiteClick" Margin="0,0,0,6"/><Button x:Name="ReShadeCancelInstall" Content="取消下载" Click="ReShadeCancelInstallClick" Visibility="Collapsed" Margin="8,0,0,6"/></WrapPanel>
      <TextBlock x:Name="ReShadeInstallStatus" TextWrapping="Wrap"/>
      <TextBlock x:Name="ReShadeDeployResult" TextWrapping="Wrap"/>
     </StackPanel>
    </Border>
    <TextBlock Text="收起配置菜单不会关闭功能。游戏帧率控制实时画面，内录优化单独控制录像输出帧率。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-   <Border x:Name="Dlss5Card" Style="{StaticResource SurfaceCard}" BorderBrush="#DC4545" BorderThickness="1">
-    <StackPanel>
-     <DockPanel><Border DockPanel.Dock="Right" Background="#22E34848" CornerRadius="6" Padding="10,4" Margin="12,0,0,0"><TextBlock Text="实验性 · 高 GPU 开销" Foreground="#E34848" FontSize="12" FontWeight="SemiBold"/></Border>
-      <TextBlock Text="实验性：DLSS 5 神经渲染" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
-     </DockPanel>
-     <TextBlock Text="DLSS5-Feeder 2.0.0 · Vulkan" Style="{StaticResource SecondaryText}" Margin="0,5,0,0"/>
-     <Border Background="#18E34848" BorderBrush="#DC4545" BorderThickness="3,0,0,0" Padding="12" Margin="0,12,0,0">
-      <StackPanel>
-       <TextBlock Text="严重声明 · 请慎重启用" Foreground="#E34848" FontSize="17" FontWeight="Bold"/>
-       <TextBlock Text="此功能仅为实验性功能。请根据设备情况和自身技术能力慎重启用；建议具备排查故障、卸载和恢复游戏文件的能力后再操作。" Foreground="#E34848" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"/>
-      </StackPanel>
-     </Border>
-     <TextBlock x:Name="Dlss5Warning" Text="警告：不稳定，可能闪退或出现画面异常，消耗大量 GPU / 显存，帧数可能大幅下降。RTX 20 / 30 / 40 可部署；社区神经运行库兼容性尚未验证。部署、卸载前请退出游戏。" Foreground="#E34848" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,12,0,18"/>
-     <TextBlock Text="1   部署位置" FontWeight="SemiBold" Margin="0,0,0,8"/>
-     <DockPanel Margin="0,0,0,12">
-      <Button x:Name="Dlss5ChooseButton" Content="选择 sky.exe" Click="Dlss5ChooseClick" DockPanel.Dock="Right" Margin="10,0,0,0"/>
-      <TextBox x:Name="Dlss5GamePath" IsReadOnly="True" AutomationProperties.Name="DLSS5 部署游戏路径" ToolTip="游戏退出后仍可选择 sky.exe 部署，不会强制结束游戏。"/>
-     </DockPanel>
-     <TextBlock Text="2   神经运行库" FontWeight="SemiBold" Margin="0,6,0,6"/>
-     <TextBlock Text="RTX 50 可使用默认库。RTX 20 / 30 / 40 优先检查 Swapper；无发布资产时可导入 ZIP / DLL，或确认使用备用库。下载支持 4 连接、断线续传和已校验缓存复用。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-     <WrapPanel Margin="0,0,0,2">
-      <Button x:Name="Dlss5SwapperButton" Content="优先检查 Swapper" Click="Dlss5SwapperClick" ToolTip="先检查 Coolaid003 和 rakanki911 的 Release 资产；来源不可用会说明原因，并询问是否改用备用库。" Margin="0,0,8,6"/>
-      <Button x:Name="Dlss5RuntimeButton" Content="导入 Swapper ZIP / DLL" Click="Dlss5RuntimeClick" Margin="0,0,8,6"/>
-      <Button x:Name="Dlss5RuntimeDownloadButton" Content="下载备用库" Click="Dlss5RuntimeDownloadClick" ToolTip="备用：ShyVortex / DLSS Unlocked NR-v0.10.6，优先仅下载约 183 MiB DLL 数据，服务器不支持时回退 711 MiB 整包。4 连接与固定摘要校验；不执行集成包。" Margin="0,0,8,6"/>
-      <Button x:Name="Dlss5RuntimeClearButton" Content="使用默认库" Click="Dlss5RuntimeClearClick" Margin="0,0,8,6"/>
-      <Button Content="Swapper 来源页" Click="Dlss5SourceClick" Margin="0,0,0,6"/>
-     </WrapPanel>
-     <TextBlock x:Name="Dlss5RuntimePath" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12"/>
-     <TextBlock x:Name="Dlss5RuntimeStatus" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" MaxHeight="60" Margin="0,4,0,14"/>
-     <TextBlock Text="3   部署与启动" FontWeight="SemiBold" Margin="0,0,0,8"/>
-     <WrapPanel Margin="0,0,0,4">
-      <local:FeatureStateButton x:Name="Dlss5Switch" Content="启用部署" Style="{StaticResource FeatureStateButtonStyle}" Width="118" Height="40" IsChecked="False" Checked="Dlss5Changed" Unchecked="Dlss5Changed" AutomationProperties.Name="实验性：DLSS 5 神经渲染" Margin="0,0,8,8"/>
-      <Button x:Name="Dlss5InspectButton" Content="检测部署" Click="Dlss5InspectClick" ToolTip="未部署时询问是否获取，确认并选择游戏 sky.exe 后自动下载和部署。" Margin="0,0,8,8"/>
-      <Button x:Name="Dlss5RemoveButton" Content="卸载 / 回滚" Click="Dlss5RemoveClick" Margin="0,0,8,8"/>
-      <Button x:Name="Dlss5LaunchButton" Content="使用 Vulkan 层启动" Click="Dlss5LaunchClick" Margin="0,0,8,8"/>
-      <Button Content="官方发布页" Click="Dlss5WebsiteClick" Margin="0,0,0,8"/>
-     </WrapPanel>
-     <TextBlock Text="部署影响同目录全部账号；暂不与 ReShade画质调优同时接管。文件部署完成不代表神经渲染生效。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,14"/>
-     <Border Background="#0C888888" CornerRadius="8" Padding="12">
-      <StackPanel>
-       <TextBlock x:Name="Dlss5Status" Text="默认关闭。选择 sky.exe 后检测部署。" TextWrapping="Wrap"/>
-       <StackPanel x:Name="Dlss5ProgressPanel" Visibility="Collapsed" Margin="0,12,0,0">
-        <DockPanel Margin="0,0,0,8">
-         <Button x:Name="Dlss5CancelButton" Content="取消下载" Click="Dlss5CancelClick" DockPanel.Dock="Right" Visibility="Collapsed" Margin="10,0,0,0"/>
-         <TextBlock x:Name="Dlss5Phase" VerticalAlignment="Center" FontWeight="SemiBold"/>
-        </DockPanel>
-        <ProgressBar x:Name="Dlss5ProgressBar" Height="6" Minimum="0" Maximum="100" IsIndeterminate="True" AutomationProperties.Name="DLSS5 当前阶段进度"/>
-        <TextBlock x:Name="Dlss5Transfer" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
-        <TextBlock x:Name="Dlss5StepDetail" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="42" FontSize="12" Margin="0,4,0,0"/>
-       </StackPanel>
-       <Expander x:Name="Dlss5DetailsExpander" Header="详细信息与日志" Margin="0,8,0,0" IsExpanded="False">
-        <StackPanel>
-         <TextBox x:Name="Dlss5Details" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" MaxHeight="140" VerticalScrollBarVisibility="Auto" Margin="0,8,0,8"/>
-         <TextBlock x:Name="Dlss5Log" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12"/>
-         <Button x:Name="Dlss5OpenLogButton" Content="打开日志" Click="Dlss5OpenLogClick" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-        </StackPanel>
-       </Expander>
-      </StackPanel>
-     </Border>
-    </StackPanel>
-   </Border>
    <Popup x:Name="DisplayOptionsPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" Closed="DisplayOptionsClosed">
     <Border x:Name="DisplayOptionsCard" Width="380" Padding="20" CornerRadius="12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="DisplayOptionsKeyDown">
      <ScrollViewer x:Name="DisplayOptionsScroll" MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -146,7 +85,8 @@
         <StackPanel x:Name="ReShadeControls" Margin="0,12,0,0">
          <CheckBox x:Name="ReShadeCapture" Content="拍照 / 录像中生效" IsChecked="True" Checked="ReShadeCaptureChanged" Unchecked="ReShadeCaptureChanged" AutomationProperties.Name="ReShade拍照和录像中生效" Margin="0,0,0,8"/>
          <TextBlock Text="开启：滤镜同时用于取景、原生照片和录像。关闭：取景期间暂停，退出取景后恢复。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,12"/>
-         <ComboBox x:Name="ReShadePresetPicker" SelectedIndex="0" SelectionChanged="ReShadePresetChanged" AutomationProperties.Name="ReShade预设"><ComboBoxItem Content="清晰锐利型"/><ComboBoxItem Content="梦幻氛围型"/><ComboBoxItem Content="电影感型"/></ComboBox>
+         <ComboBox x:Name="ReShadePresetPicker" DisplayMemberPath="Name" SelectedIndex="0" SelectionChanged="ReShadePresetChanged" AutomationProperties.Name="ReShade预设"/>
+         <TextBlock x:Name="ReShadePresetDescription" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>
          <TextBlock Text="锐化强度" Margin="0,12,0,4"/><Slider x:Name="ReShadeSharpen" Minimum="0" Maximum="2" SmallChange="0.01" ValueChanged="ReShadeValueChanged" AutomationProperties.Name="ReShade锐化强度"/>
          <TextBlock Text="饱和度" Margin="0,12,0,4"/><Slider x:Name="ReShadeSaturation" Minimum="-1" Maximum="1" SmallChange="0.01" ValueChanged="ReShadeValueChanged" AutomationProperties.Name="ReShade饱和度"/>
          <TextBlock Text="辉光强度" Margin="0,12,0,4"/><Slider x:Name="ReShadeBloom" Minimum="0" Maximum="1" SmallChange="0.01" ValueChanged="ReShadeValueChanged" AutomationProperties.Name="ReShade辉光强度"/>

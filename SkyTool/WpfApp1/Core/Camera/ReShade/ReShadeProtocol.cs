@@ -47,17 +47,15 @@ public sealed record ReShadeSettings
     public float Contrast { get; init; } = .16f;
     public float FilmGrain { get; init; }
     public ReShadeSettings SelectPreset(int index) => Preset(index, Enabled) with { ApplyToCapture = ApplyToCapture };
-    public static ReShadeSettings Preset(int index, bool enabled = false) => index switch {
-        0 => new() { Enabled = enabled },
-        // qUINT 对辉光强度取三次方；旧值 0.08/0.18 的实际亮度贡献几乎不可见。
-        1 => new() { Enabled = enabled, PresetIndex = 1, Sharpen = .30f, Saturation = .12f, Bloom = 1f, Contrast = -.10f },
-        2 => new() { Enabled = enabled, PresetIndex = 2, Sharpen = .60f, Saturation = -.22f, Bloom = .50f, Contrast = .28f, FilmGrain = .02f },
-        _ => throw new ArgumentOutOfRangeException(nameof(index))
-    };
+    public static ReShadeSettings Preset(int index, bool enabled = false) {
+        if (index < 0 || index >= ReShadePresets.All.Count) throw new ArgumentOutOfRangeException(nameof(index));
+        var p=ReShadePresets.All[index];
+        return new() {Enabled=enabled,PresetIndex=index,Sharpen=p.Sharpen,Saturation=p.Saturation,Bloom=p.Bloom,Contrast=p.Contrast,FilmGrain=p.FilmGrain};
+    }
     public void Validate()
     {
         static bool Range(float v, float lo, float hi) => float.IsFinite(v) && v >= lo && v <= hi;
-        if (PresetIndex is < 0 or > 2 || !Range(Sharpen, 0, 2) || !Range(Saturation, -1, 1) || !Range(Bloom, 0, 1)
+        if (PresetIndex < 0 || PresetIndex >= ReShadePresets.All.Count || !Range(Sharpen, 0, 2) || !Range(Saturation, -1, 1) || !Range(Bloom, 0, 1)
             || !Range(Contrast, -.5f, .5f) || !Range(FilmGrain, 0, .1f)) throw new ArgumentOutOfRangeException(nameof(ReShadeSettings));
     }
 }

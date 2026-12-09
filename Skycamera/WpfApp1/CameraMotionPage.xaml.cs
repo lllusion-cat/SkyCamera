@@ -6,12 +6,14 @@ using InfiniteEnergy.Camera;
 namespace WpfApp1;
 public partial class CameraMotionPage : Page
 {
+    internal Task StopVideoAsync() => VideoPanel.ViewModel.StopAsync();
     private readonly CameraPage _session;
     private bool _updating = true;
     internal CameraMotionPage(CameraPage session)
     {
         _session = session;
         InitializeComponent();
+        VideoPanel.ViewModel.CurrentInstallation = () => _session.CurrentTarget?.ImagePath;
         InitializeRouteHistory();
         RouteList.ItemContainerGenerator.StatusChanged+=(_,_)=>RefreshRouteSharing();
         MotionPlayersPanel.Connect(_session,CameraPlayerTrackOwner.Motion);

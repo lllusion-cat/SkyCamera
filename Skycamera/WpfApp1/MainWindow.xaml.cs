@@ -44,6 +44,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _actions = new CameraActionPage(_camera);
         _filters = new CameraFilterPage(_camera);
         _motion = new CameraMotionPage(_camera);
+        if (mediaStore != null) _motion.VideoPanel.ViewModel.MediaStore = mediaStore;
         _monitor = new CameraMonitorPage(_camera);
         InitializeHotkeys(hotkeyStore,preview);
         _pages = new() { [typeof(CameraPage)] = _camera, [typeof(DisplayPage)] = _display, [typeof(CameraFilterPage)] = _filters, [typeof(CameraMotionPage)] = _motion, [typeof(CameraMonitorPage)] = _monitor };
@@ -166,6 +167,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         SkyCameraDebug.Record("app.close-requested");
         _middleTimestamp = null; HideDroneToast();
         FooterText.Text = "正在停止相机控制并恢复原版指令…";
+        await _motion.StopVideoAsync();
         var shutdown = new Sky.Camera.Application.ShutdownCoordinator([_camera]);
         if (!(await shutdown.StopAsync()).Released)
         {

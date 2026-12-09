@@ -1,0 +1,113 @@
+{
+  "Packages": {
+    "SweetFX.zip": "C3E9627E7ABCDDE634250E43F049B645FE2924732D9AF978C1296A713DD00E5A",
+    "qUINT.zip": "2C54AE372D261C0B942970684E28CBC9F7B65EF49AA6012805B15083A0FE3068",
+    "reshade-shaders.zip": "71778045120EF05340503338ACA6FA173CEAC15530B61FC69EEB369DE8983A77"
+  },
+  "Files": [
+    {
+      "Path": "Licenses/SweetFX/LICENSE",
+      "Sha256": "9b2e0b3ff53493f211e39390947716cd16ee559303dac0713ad4b12228dbce51"
+    },
+    {
+      "Path": "Licenses/SweetFX/README.md",
+      "Sha256": "4d82f772bc70ed46776a512f197e2d8209cc66b65b5858e51b065c527e64bd71"
+    },
+    {
+      "Path": "Shaders/SweetFX/Curves.fx",
+      "Sha256": "8368029d2254856505abf7dd789342024465403da49434dd776c6d1af4079a98"
+    },
+    {
+      "Path": "Shaders/SweetFX/FXAA.fxh",
+      "Sha256": "26435f77adef392fd751ed6a648a05d375c57ac88d00bbad19653c75ac9c36fa"
+    },
+    {
+      "Path": "Shaders/SweetFX/FakeHDR.fx",
+      "Sha256": "f6ca5ed2c4f0698695cca7fc0a2b917e1934b6cb34064a0bc7aa098051727cf9"
+    },
+    {
+      "Path": "Shaders/SweetFX/FilmGrain.fx",
+      "Sha256": "520f0c40247c457a23a8f66a761c71eb43e5ca85db5f68a92f1fbf0700f37154"
+    },
+    {
+      "Path": "Shaders/SweetFX/Levels.fx",
+      "Sha256": "c603d3ea12d6d5710f2246bb7dd446d19e561154656f1fa8d579ca7fbbeef70e"
+    },
+    {
+      "Path": "Shaders/SweetFX/LiftGammaGain.fx",
+      "Sha256": "5a6b6c85d0e09ed4c507f3b5f1b3b2f4f0f1268e24bb0ec81edbd431e28566df"
+    },
+    {
+      "Path": "Shaders/SweetFX/LumaSharpen.fx",
+      "Sha256": "7b358ebbdaa7bc4c44ebf6e9d41afcb3f21ee3dde5c5f85bf40201d5c6044680"
+    },
+    {
+      "Path": "Shaders/SweetFX/Monochrome.fx",
+      "Sha256": "36e0c42ce96f7ca61d44fdeedbdb2e2b859d3359b29ad1e5dc3f1772d3b2459e"
+    },
+    {
+      "Path": "Shaders/SweetFX/SMAA.fxh",
+      "Sha256": "ee18b0f376585338cdb477a0900757cebac86d3c476ef99955348b55818c8310"
+    },
+    {
+      "Path": "Shaders/SweetFX/Technicolor2.fx",
+      "Sha256": "eb54498ae1699144fead73284d047d8428eab77d515ea5ce136cb84c2b3098c3"
+    },
+    {
+      "Path": "Shaders/SweetFX/Tonemap.fx",
+      "Sha256": "bbe2e7eb8d6f9fb4316bad8c85b5bfd1d98f0903d2cd962fd5d4c0ebbde3c5f3"
+    },
+    {
+      "Path": "Shaders/SweetFX/Vibrance.fx",
+      "Sha256": "b9189a28ca4a645a0e188f8396c81889d217e3c706e8900dfe6594d43e7c33eb"
+    },
+    {
+      "Path": "Shaders/SweetFX/Vignette.fx",
+      "Sha256": "a7358b592830fa74a0a50a842682c99db751e35666e49c229567daf9ea59afa2"
+    },
+    {
+      "Path": "Licenses/qUINT/README.md",
+      "Sha256": "1c7ca8f060d58199e0b524cc6e686c4939c833294ab744e3a337a05971747085"
+    },
+    {
+      "Path": "Shaders/qUINT_bloom.fx",
+      "Sha256": "8973665f7db55018bc1c0585bc1aa569c25c916e2012be255835c200cb102d8e"
+    },
+    {
+      "Path": "Shaders/qUINT_common.fxh",
+      "Sha256": "30cf03a1869e33e9b92f09f79ac9217c001472d014ab91ef3e87e0d41e3f55ec"
+    },
+    {
+      "Path": "Licenses/reshade-shaders/README.md",
+      "Sha256": "bb6aaf14074e4edd73abf730ce0ea11cc97267ab4b219f791e913e5325dfece5"
+    },
+    {
+      "Path": "Shaders/Blending.fxh",
+      "Sha256": "1eab08b853014fd6aaaae6783c5052de2ec2a74792c149635e4ed44a58660ba3"
+    },
+    {
+      "Path": "Shaders/DisplayDepth_L10N.fxh",
+      "Sha256": "f7d896885ecdb3f4953e069a09c16381ceb0c3a87d12025c3496d6986e67507d"
+    },
+    {
+      "Path": "Shaders/DrawText.fxh",
+      "Sha256": "b79cc4dfb3e98bcf4c06193d00ea7631d74f467f73a4deeeee13e71336d3e680"
+    },
+    {
+      "Path": "Shaders/Macros.fxh",
+      "Sha256": "78d8974469b0e7bb2fdd5c6a98ee6304d03a614ffd2bc2a66985a54ff5f9b3a0"
+    },
+    {
+      "Path": "Shaders/ReShade.fxh",
+      "Sha256": "6dabfbbaf968c3871905d2ea17f96572ff7b1cec01310b5d0e5252b66b30174f"
+    },
+    {
+      "Path": "Shaders/ReShadeUI.fxh",
+      "Sha256": "78adf672df47460297eb9fe6dd238d2aafa24510b52b84feb1a745dff70eb901"
+    },
+    {
+      "Path": "Shaders/TriDither.fxh",
+      "Sha256": "d6f780996889c0ea2efebde26b515c4acc1ad4310e06affc3d5d42e2f325c42d"
+    }
+  ]
+}

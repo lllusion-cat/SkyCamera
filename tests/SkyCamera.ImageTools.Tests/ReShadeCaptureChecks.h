@@ -72,6 +72,15 @@ inline int run() {
     runtime.skip=0;auto output=renderer.filter(&runtime,&readback,src,0,techniques,1,false);
     check(output.handle&&std::abs(d.images.at(output.handle).pixel-.75f)<.0001f&&renderer.photos==1,"all five real effect passes are used for photo readback across command lists");
     check(d.images.at(1).pixel==.25f,"successful capture leaves native display source untouched");
+    std::vector<effect_technique> style_chain{{1},{2},{3},{4},{5},{6},{7}};
+    frame();output=renderer.filter(&runtime,&readback,src,0,style_chain,10,false);
+    check(output.handle && std::abs(d.images.at(output.handle).pixel-.95f)<.0001f,"extended preset applies every selected effect to captured pixels");
+    frame();runtime.skip=7;
+    check(!renderer.filter(&runtime,&readback,src,0,style_chain,11,false).handle && d.images.at(1).pixel==.25f,"unready optional style effect blocks partial capture output");runtime.skip=0;
+    frame();std::vector<effect_technique> empty_style;
+    check(!renderer.filter(&runtime,&readback,src,0,empty_style,12,false).handle && renderer.error==1,"empty effect chain never counts an unchanged frame as enhanced");
+    frame();output=renderer.filter(&runtime,&readback,src,0,techniques,1,false);
+    check(output.handle && std::abs(d.images.at(output.handle).pixel-.75f)<.0001f,"switching back to original preset removes optional capture effects");
     int calls=runtime.calls;
     // Feeder 会在 Vulkan 游戏内创建私有 D3D12 命令列表。模拟该列表持有
     // 与游戏相同的整数句柄，禁止跨设备查询 view 或使用游戏的 capture identity。
@@ -222,6 +231,30 @@ inline int run() {
     put32(entry,0x40,5);check(!mapped_photo_target(p,123,1920,1009,2600),"unverified implicit final layout cannot be guessed");put32(entry,0x40,1);
     check(!mapped_photo_target(p,123,1920,1009,4000),"expired identity lease blocks direct mapped-photo path");
     byte(plat,0x2F18,1);check(inspect(p,2600)==state::recording,"native recording detected per frame");
+    put(reinterpret_cast<uint64_t>(manager.data()),0x70,0);
+    check(inspect(p,2600)==state::recording,"native shortcut recording remains detected when photo camera is absent");
+    p.enabled=1;p.capture_policy=1;
+    check(should_enable(p,inspect(p,2600)),"shortcut recording keeps capture effects when capture policy is enabled");
+    p.capture_policy=0;
+    check(!should_enable(p,inspect(p,2600)),"shortcut recording pauses screen effects when capture policy is disabled");
+    byte(plat,0x2F18,0);
+    check(inspect(p,2600)==state::world && should_enable(p,inspect(p,2600)),"stopping shortcut recording immediately restores world effects without a photo camera");
+    byte(plat,0x2F18,1);
+    check(!mapped_photo_target(p,123,1920,1009,2600),"shortcut recording never enters direct mapped-photo path");
+    byte(p.capture_player,0xB930,0);
+    check(inspect(p,2600)==state::unavailable,"shortcut recording still requires current local actor identity");byte(p.capture_player,0xB930,1);
+    put(p.capture_context,0x1C0,0);
+    check(inspect(p,2600)==state::unavailable,"shortcut recording cannot reuse a stale renderer");put(p.capture_context,0x1C0,p.capture_renderer);
+    put(vt,0x2D0,0);
+    check(inspect(p,2600)==state::unavailable,"missing photo camera cannot bypass recording platform identity");put(vt,0x2D0,p.capture_module+0x1FE5AA0);
+    byte(plat,0x2F18,2);
+    check(inspect(p,2600)==state::unavailable,"invalid recording flag is rejected even without photo camera");byte(plat,0x2F18,1);
+    check(inspect(p,4000)==state::unavailable,"shortcut recording cannot extend an expired identity lease");
+    put(reinterpret_cast<uint64_t>(manager.data()),0x70,cam);byte(cam,0x64,0);
+    check(inspect(p,2600)==state::recording,"inactive photo camera does not hide native recording");
+    byte(cam,0x64,1);byte(cam,0x38,0);
+    check(inspect(p,2600)==state::recording,"ordinary camera mode does not hide native recording");
+    byte(cam,0x38,4);
     byte(plat,0x2F18,0);byte(cam,0x38,1);check(inspect(p,2600)==state::viewfinder,"handheld viewfinder detected");
     byte(cam,0x64,0);check(inspect(p,2600)==state::world,"leaving viewfinder restores normal world immediately");
     byte(p.capture_player,0xB930,0);check(inspect(p,2600)==state::unavailable,"loss of local actor identity suspends effects");

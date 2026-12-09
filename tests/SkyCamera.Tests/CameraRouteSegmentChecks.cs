@@ -46,10 +46,33 @@ internal static class CameraRouteSegmentChecks
         check(position()==new Vector3(10,0,0)&&Vector3.Distance(direction(),Vector3.UnitX)<.0001f&&Math.Abs(channel(0x128)-1.2f)<.0001f
             &&channel(0x134)==.9f&&channel(0x154)==.8f&&channel(0x164)==.2f,"compiled cut switches position, orientation, roll and optics together at the boundary");stop();
         var mixed=original with{Points=[original.Points[0] with{Look=CameraRouteLook.Fixed,Aim=CameraRouteAim.Strict},original.Points[1] with{Hold=.5f,Look=CameraRouteLook.None,Aim=CameraRouteAim.Soft}]};
-        start(mixed);step(490000);
-        check(Vector3.Distance(direction(),Vector3.Normalize(mixed.Target.Position-position()))<.0001f,"strict outgoing target stays exact until the end instead of blending toward the next keyframe mode");
+        start(mixed);step(250000);
+        var targetDirection=Vector3.Normalize(mixed.Target.Position-position());
+        check(Vector3.Distance(direction(),targetDirection)>.01f&&Vector3.Distance(direction(),Vector3.UnitZ)>.01f,
+            "unlocking blends the strict target and recorded view during the segment");
+        step(240000);var approaching=direction();
+        check(Vector3.Distance(approaching,Vector3.UnitZ)<.0001f,"unlocking approaches the destination before its boundary");
         step(10001);check(Vector3.Distance(direction(),Vector3.UnitZ)<.0001f,"no-target segment uses recorded direction despite a stored soft-follow preference");stop();
         mixed=mixed with{Points=[mixed.Points[0] with{Look=CameraRouteLook.None,Aim=CameraRouteAim.Strict},mixed.Points[1] with{Look=CameraRouteLook.Fixed,Aim=CameraRouteAim.Strict}]};
-        start(mixed);step(490000);check(Vector3.Distance(direction(),Vector3.UnitZ)<.0001f,"next keyframe fixed target does not affect the current no-target segment");stop();
+        start(mixed);step(250000);
+        check(Vector3.Distance(direction(),Vector3.UnitZ)>.01f&&Vector3.Distance(direction(),Vector3.Normalize(mixed.Target.Position-position()))>.01f,
+            "enabling a lock blends toward the destination during the segment");
+        step(249999);var before=direction();step(2);
+        check(Vector3.Distance(before,direction())<.0001f,"enabling a strict lock has no angular jump at its boundary");stop();
+        foreach(int fps in CameraRecordingRates.Values){
+            start(mixed);long elapsed=0;
+            for(int n=1;n<=fps;n++){long next=(long)Math.Round(n*500000.0/fps);step(next-elapsed);elapsed=next;}
+            check(Vector3.Distance(direction(),Vector3.Normalize(mixed.Target.Position-position()))<.0001f,
+                "lock blend reaches the same final orientation at recording rate "+fps);stop();
+        }
+        var final=mixed with{Points=[mixed.Points[0],mixed.Points[1] with{Hold=0}]};
+        start(final);step(499999);before=direction();step(2);
+        check(Vector3.Distance(before,direction())<.0001f,"zero-hold final keyframe completes its lock blend before playback ends");stop();
+        var seam=original with{Target=new("CandleSpace",-.349f,0,-20),Points=[
+            original.Points[0] with{Pose=original.Points[0].Pose with{ForwardX=.0174524f,ForwardZ=-.9998477f}},
+            original.Points[1] with{Pose=original.Points[1].Pose with{X=0},Look=CameraRouteLook.Fixed,Aim=CameraRouteAim.Strict,Hold=.5f}]};
+        start(seam);step(250000);check(direction().Z<-.999f,"lock blending takes the short angular path across the 180 degree seam");stop();
+        start(mixed);step(250000);var middle=direction();
+        step(0);check(Vector3.Distance(middle,direction())<.0001f,"zero elapsed route time cannot advance the lock transition");stop();
     }
 }

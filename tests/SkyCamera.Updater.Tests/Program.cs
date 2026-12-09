@@ -33,7 +33,9 @@ internal static class Program
         }
         try
         {
-            string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../Skycamera/.build-temp/SkyCamera-update-tests-" + Guid.NewGuid().ToString("N"))); Directory.CreateDirectory(root);
+            string fixtureBase = Environment.GetEnvironmentVariable("SKYCAMERA_TEST_ROOT")
+                ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../Skycamera/.build-temp"));
+            string root = Path.Combine(fixtureBase, "SkyCamera-update-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
             string install = Path.Combine(root, "install"); Directory.CreateDirectory(install);
             var health = new FakeHealth(); var installer = new ExternalUpdateInstaller(new PackageVerifier(), health);
             string first = FixturePackage(root, "first");

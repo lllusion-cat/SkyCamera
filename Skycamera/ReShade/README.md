@@ -1,16 +1,16 @@
-# ReShade画质调优
+﻿# ReShade画质调优
 
 已接入“画面表现”，替换原“摄影画质增强”。UI 通过官方 Add-on API 调整 ReShade，Vulkan 渲染回调应用参数；拍摄联动通过相机业务模块提供已校验的只读角色/渲染器身份，无需开启相机注入。
-已在当前游戏上确认官方 Vulkan 运行库、API 20 Add-on 及五个效果加载成功，用户已确认可见效果。其他场景的画面表现及性能仍需按设备验收。
+已在当前游戏上确认官方 Vulkan 运行库、API 20 Add-on 及原有五个效果加载成功，用户已确认可见效果。其他场景的画面表现及性能仍需按设备验收。
 
 ### 从程序内完成部署
 
 画面表现的“运行状态”会持续显示 ReShade 缺少的依赖，无需展开参数菜单。
-启用“ReShade画质调优”时会先检查系统 Vulkan 层注册、当前 Sky.exe 登记、Add-on、预设、五个效果及公共头文件。缺少依赖时弹出是否安装的确认；拒绝后保持关闭，确认后在后台自动下载并安装。
-也可点击“安装 / 修复依赖”。下载固定的官方 **6.8.0 完整 Add-on 支持版**、SweetFX、qUINT 与 ReShade 公共头文件，全部通过内置 SHA-256 校验后，才调用官方安装器的 `--headless --api vulkan`，随后部署效果、Add-on 与三个预设。已有配置和被替换效果保存在游戏目录 `SkyCamera-ReShade-Backup/`。效果只安装本功能需要的五项，保留作者许可证和说明。
+启用“ReShade画质调优”时会先检查系统 Vulkan 层注册、当前 Sky.exe 登记、Add-on、预设、十二个效果及公共头文件。缺少依赖时弹出是否安装的确认；拒绝后保持关闭，确认后在后台自动下载并安装。
+也可点击“安装 / 修复依赖”。下载固定的官方 **6.8.0 完整 Add-on 支持版**、SweetFX、qUINT 与 ReShade 公共头文件，全部通过内置 SHA-256 校验后，才调用官方安装器的 `--headless --api vulkan`，随后部署效果、Add-on 与七个预设。已有配置和被替换效果保存在游戏目录 `SkyCamera-ReShade-Backup/`。效果只安装本功能需要的十二项，保留作者许可证和说明。
 下载阶段可以取消；官方系统层安装开始后，程序等待安装完成，关闭窗口也会等待，不强杀安装器。Windows 若弹出管理员确认，请用户手动处理。下载错误、哈希不一致、安装失败均显示原因，可重试；校验通过的缓存保存在 `%LOCALAPPDATA%/SkySaki/ReShade/6.8.0/`，官方安装日志为其中的 `official-setup.log`。
 **必须重启游戏**才能加载新安装的 Vulkan 层和 Add-on；程序不会强制结束游戏。
-“仅修复 Add-on”保留为高级维护入口。绿色状态仍要求收到游戏渲染帧的实际应用确认，文件齐全不等于已生效。下载仅针对 ReShade 依赖；AI 模型仍是离线打包内容，不联网下载。
+“更新预设 / Add-on”保留为高级维护入口。绿色状态仍要求收到游戏渲染帧的实际应用确认，文件齐全不等于已生效。下载仅针对 ReShade 依赖；AI 模型仍是离线打包内容，不联网下载。
 完整 Add-on 支持版的官方多人游戏风险提示会出现在安装确认中。
 
 ## 1. 架构与目录
@@ -31,7 +31,8 @@ Skycamera/WpfApp1/
   DisplayPage.xaml / .xaml.cs       预设、滑块、总开关、确认状态
 Skycamera/ReShade/
   build-addon.ps1
-  Presets/{Clear,Dream,Cinema}.ini
+  Presets/                         七种完整风格
+  Effects/                         十二个效果、公共头文件与作者许可
   ReShade.config.example.ini
 Skycamera/ThirdParty/ReShade/       固定版本官方SDK与许可证
 ```
@@ -81,7 +82,7 @@ begin_effects 前应用参数，present 在全效果关闭后仍接收重开请�
 | 对比度 | Curves.fx / Contrast | -0.5–0.5 |
 | 颗粒 | FilmGrain.fx / Intensity | 0–0.1 |
 
-接管时保存原预设路径、技术启停及参数；控制结束或心跳超时交回第三方原状态。本程序 Add-on 同目录的三个预设默认关闭：游戏重启、未启用、关闭工具或失联后均不能因上次保存的预设再次自动生效。按完整路径识别，其他目录的同名预设及 Feeder 预设保持原行为。SDK 的 set_current_preset_path 会保存当前预设，再切换目标。
+接管时保存原预设路径、技术启停及参数；控制结束或心跳超时交回第三方原状态。本程序 Add-on 同目录的七个预设默认关闭：游戏重启、未启用、关闭工具或失联后均不能因上次保存的预设再次自动生效。按完整路径识别，其他目录的同名预设及 Feeder 预设保持原行为。SDK 的 set_current_preset_path 会保存当前预设，再切换目标。
 运行期间通过官方配置 API 禁用 KeyOverlay/KeyEffects/KeyScreenshot 并拒绝 overlay 打开事件。部署时设置 `[OVERLAY] TutorialProgress=4`，关闭预设切换消息，避免热键置空后首次安装教程横幅一直停留；Add-on 同时维护全局和 runtime 教程进度。通过官方 `reshade_overlay` 回调及与 6.8.0 匹配的 ImGui 函数表，在提交绘制之前将内置 `Splash Window`、`Message Window` 的绘制命令数量归零：包括启动的几秒提示在内，安装、加载和通知均不显示在游戏画面中。只影响这两个固定版本通知窗口，不修改游戏像素、私有内存或 ReShade DLL；保留顶点/索引结构及其他绘制数据。安装状态、缺失依赖和错误仍显示在 WPF，并可查阅 ReShade.log。更新旧 Add-on 和教程配置后需正常重启游戏。
 PerformanceMode 和 LoadOnlyEnabledEffects 必须为0，否则编译常量/未加载效果会令实时 uniform 不存在。
 
@@ -91,11 +92,13 @@ PerformanceMode 和 LoadOnlyEnabledEffects 必须为0，否则编译常量/未�
 `DisplayPage.xaml` 是现有主窗口导航中的完整页面，不再另起程序；`DisplayPage.xaml.cs` 处理预设切换、参数绑定与启停。
 `CameraPage.ImageTools.cs` 将页面操作转发到账号控制器。滑块和预设进入 Config，只保存偏好，启动不自动启用。
 
-## 5. 三个完整预设
+## 5. 七个完整预设
 
 `Presets/Clear.ini` 清晰锐利型、`Dream.ini` 梦幻氛围型、`Cinema.ini` 电影感型均已提供完整内容。
 使用标准 SweetFX 的 LumaSharpen/Tonemap/Curves/FilmGrain，以及 qUINT 的 Bloom。加强三种预设差异：清晰型强化边缘与色彩，梦幻型增加柔光并降低对比，电影型降低饱和度并增强对比。qUINT 内部对辉光强度取三次方，旧值 0.08/0.18 的实际贡献过低；新预设使用 0.65/1.0/0.50，并降低曝光、关闭自适应曝光。仍可用滑块细调，明亮场景以实际画面为准。保留用户已有参数；更新后重新选择预设才应用新默认值。
-本包不重新分发第三方效果源码；用官方 ReShade 安装器选择 SweetFX 和 qUINT，并保留各自原目录、include及纹理依赖。
+新增 `HighContrast.ini` 高反差电影、`Cyberpunk.ini` 赛博青橙、`Competitive.ini` 竞技清晰和 `Monochrome.ini` 黑白版画。分别使用 Levels/LiftGammaGain、Technicolor2/Vibrance、FakeHDR、Monochrome/Vignette 等效果建立风格，保留原五项滑块。黑白风格通过 Monochrome 完全去色。屏幕与拍摄使用同一所选技术链及执行顺序；切回基础风格会禁用额外技术。
+
+随包包含固定作者档案中的十二个效果及所需公共头文件，保留各作者许可证与说明，来源摘要见 `Effects/sources.json`。已有 Vulkan 运行库的用户更新本地内容无需重新下载效果；运行库缺失时仍需明确同意安装。
 
 ## 6. 编译与部署
 
@@ -114,12 +117,16 @@ addons/
     Clear.ini
     Dream.ini
     Cinema.ini
-reshade-shaders/  由ReShade安装器安装
+    HighContrast.ini
+    Cyberpunk.ini
+    Competitive.ini
+    Monochrome.ini
+reshade-shaders/SkyCamera/  随包部署所需效果及公共头文件
 ```
 
 WPF发布目录里的 `ReShade/Presets` 应复制为 AddonPath 的 `SkyCamera/Presets`，不是直接把整个发布目录扔进游戏。
 安装/复制后重新启动游戏，在 WPF 选择账号，打开“画面表现 → ReShade画质调优”并开启总开关；整个流程无需 Home/F12。
-当前本地发布保留产品版本 **0.8.12.0**，发布脚本使用 `-ReuseVersion`，不上传仓库。仅需应用输出可用：
+当前按 `Version.props` 的产品版本本地发布，常规构建自动递增 Patch，不上传仓库。仅需应用输出可用：
 
 ```powershell
 dotnet publish Skycamera/WpfApp1/WpfApp1.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o diagnostics/image-reshade-20261206/dev-app
@@ -142,9 +149,9 @@ dotnet publish Skycamera/WpfApp1/WpfApp1.csproj -c Release -r win-x64 --self-con
 
 画面表现 → ReShade画质调优的配置菜单新增“拍照 / 录像中生效”，默认勾选；新账号的 ReShade 总开关仍关闭。取消勾选时，原生手持、自拍、三脚架和无人机取景期间暂停滤镜，退出取景自动恢复。切换预设保留此偏好，切页和账号不改变其他账号配置。
 
-Add-on 通过官方 init_pipeline / bind_pipeline / render pass 和 copy 回调识别经过 SHA-256 校验的四类照片、六类录像合成程序。录像在原生图像复制至编码器前，通过自有暂存纹理按预设顺序执行五个 ReShade 技术，再将结果交给原生读回。照片还包含直接映射纹理保存的路径：仅为支持的单层 RGB8 颜色目标增加双向复制能力，在已识别的独立照片 pass 结束后核对原生纹理身份、尺寸、可映射标志与最终布局，完整执行五效果后回写该照片目标并恢复布局；按绘制代次去重。不会覆盖普通屏幕合成源，不改变原生文件目录或编码器。效果未就绪、身份或租约失效时保留原图。原有调色生成的 SPIR-V 只新增标准 OpModuleProcessed 来源标记，保持资源接口。
+Add-on 通过官方 init_pipeline / bind_pipeline / render pass 和 copy 回调识别经过 SHA-256 校验的四类照片、六类录像合成程序。录像在原生图像复制至编码器前，通过自有暂存纹理按预设顺序执行当前风格所选的 ReShade 技术，再将结果交给原生读回。照片还包含直接映射纹理保存的路径：仅为支持的单层 RGB8 颜色目标增加双向复制能力，在已识别的独立照片 pass 结束后核对原生纹理身份、尺寸、可映射标志与最终布局，完整执行所选效果后回写该照片目标并恢复布局；按绘制代次去重。不会覆盖普通屏幕合成源，不改变原生文件目录或编码器。效果未就绪、身份或租约失效时保留原图。原有调色生成的 SPIR-V 只新增标准 OpModuleProcessed 来源标记，保持资源接口。
 
-自有 GPU 纹理最多 24 张、256 MiB；游戏仍使用的纹理不会被销毁，退出 runtime 时等待队列再释放自有资源。效果分辨率变体在后台渲染帧中预热；首次遇到未准备好的尺寸会保留原图并报告“尚未就绪”，五项全部实际执行后才使用处理结果。HDR/非常规编码输出需要实机验收，不能把过滤命中次数当成最终文件画质验证。
+自有 GPU 纹理最多 24 张、256 MiB；游戏仍使用的纹理不会被销毁，退出 runtime 时等待队列再释放自有资源。效果分辨率变体在后台渲染帧中预热；首次遇到未准备好的尺寸会保留原图并报告“尚未就绪”，所选技术全部实际执行后才使用处理结果。HDR/非常规编码输出需要实机验收，不能把过滤命中次数当成最终文件画质验证。
 
 管线身份按 Vulkan device 保存，窗口缩放或交换链重建只清理旧 runtime 的暂存图像，直到游戏实际销毁管线 / device 才忘记管线身份。管线绑定可发生在 render pass 之前并跨 pass 保留；仅在实际绘制时记录原生拍摄来源，避免漏掉复用管线的照片，或把仅绑定未绘制的普通图像误当成拍摄输出。
 

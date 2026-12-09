@@ -55,7 +55,7 @@ internal static class CameraMotionChecks
         float Deg(float x)=>x*MathF.PI/180;
         try
         {
-            long data=Alloc(),context=Alloc(),avatar=Alloc(0x22000),player=avatar+0x30,camera=Alloc(),manager=Alloc(),wrapper=Alloc(),node=Alloc(),global=Alloc(),code=Alloc(CameraHookCode.AllocationBytes),caller=Alloc(),clock=Alloc(),clockData=Alloc();
+            long data=Alloc(),context=Alloc(),avatar=Alloc(0x33000),player=avatar+0x30,camera=Alloc(),manager=Alloc(),wrapper=Alloc(),node=Alloc(),global=Alloc(),code=Alloc(CameraHookCode.AllocationBytes),caller=Alloc(),clock=Alloc(),clockData=Alloc();
             const long ct=0x12340000,pt=0x12350000;
             Q(global,context);Q(context,ct);Q(context+0x330,avatar);Q(player,pt);B(player+0xB930,1);
             Q(context+0x878,manager);Q(manager+0x70,camera);Q(camera+0x48,player);B(camera+0x38,1);B(camera+0x64,1);

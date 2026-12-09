@@ -45,6 +45,8 @@ public sealed class ReShadeSharedMemory : IDisposable
         try {
             _view.Read(0, out ReShadePacket packet);
             if (!packet.Matches(_pid, _created)) throw new InvalidDataException("ReShade Add-on 协议或进程身份不匹配。");
+            if(settings.PresetIndex>=3 && (packet.Capabilities&2)==0)
+                throw new InvalidOperationException("游戏仍加载旧版 ReShade Add-on，尚不支持新增预设。请正常退出游戏，使用“更新预设 / Add-on”更新后重启游戏。");
             ulong now = (ulong)Environment.TickCount64;
             if (packet.ControllerToken != 0 && packet.ControllerToken != _token && now >= packet.ControllerHeartbeat && now - packet.ControllerHeartbeat < 3000)
                 throw new InvalidOperationException("该游戏的 ReShade 已由另一个控制器管理。");

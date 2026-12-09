@@ -13,7 +13,14 @@ $running = @(Get-Process SkyCamera,SkyCamera.Updater -ErrorAction SilentlyContin
 })
 function Remove-Publication([IO.FileSystemInfo]$Item) {
     $target = [IO.Path]::GetFullPath($Item.FullName)
-    if (!$target.StartsWith($projectRoot + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw ('Cleanup path escaped project: ' + $target) }
+    # 自定义发布与归档可位于其他磁盘，仅允许清理显式指定根目录的后代。
+    $insideApprovedRoot = $false
+    foreach ($allowedRoot in @($projectRoot, $PublicationRoot, $ArchiveDirectory)) {
+        $allowed = [IO.Path]::GetFullPath($allowedRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+        if ($allowed -eq [IO.Path]::GetPathRoot($allowed).TrimEnd([IO.Path]::DirectorySeparatorChar)) { continue }
+        if ($target.StartsWith($allowed + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { $insideApprovedRoot = $true; break }
+    }
+    if (!$insideApprovedRoot) { throw ('Cleanup path escaped approved publication roots: ' + $target) }
     if (($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Refusing linked publication: ' + $target) }
     if ($Item.PSIsContainer -and @(Get-ChildItem -LiteralPath $target -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count -gt 0) { throw ('Refusing publication containing links: ' + $target) }
     if ($running | Where-Object { $_ -eq $target -or $_.StartsWith($target + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) }) { Write-Warning ('Running publication retained: ' + $target); return }

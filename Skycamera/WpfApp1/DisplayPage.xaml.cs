@@ -23,14 +23,10 @@ public partial class DisplayPage : Page
     internal DisplayPage(CameraPage session)
     {
         _session = session;
-        InspectDlss5Deployment = path => session.Dlss5Service.InspectAsync(path);
-        ChangeDlss5Deployment = session.ChangeDlss5Async;
-        FetchDlss5Runtime = session.DownloadDlss5RuntimeAsync;
-        CheckDlss5Swapper = session.CheckDlss5SwapperAsync;
-        ImportDlss5Runtime = session.ImportDlss5RuntimeAsync;
         InspectReShadeDependencies = session.InspectReShadeDependenciesAsync;
         InstallReShadeDependencies = session.InstallReShadeDependenciesAsync;
         InitializeComponent();
+        ReShadePresetPicker.ItemsSource = ReShadePresets.All;
         PageScrolling.Attach((ScrollViewer)Content);
         // Both cached pages share one account owner; navigation never acquires or releases controllers.
         _session.StateChanged += Refresh;
@@ -83,6 +79,7 @@ public partial class DisplayPage : Page
             PhotoSceneSwitch.HasError = settings.Enabled && !connection.Active;
             ReShadeControls.IsEnabled = _session.CurrentTarget != null;
             ReShadePresetPicker.SelectedIndex = settings.PresetIndex;
+            ReShadePresetDescription.Text = ReShadePresets.All[settings.PresetIndex].Description;
             ReShadeSharpen.Value = settings.Sharpen;
             ReShadeSaturation.Value = settings.Saturation;
             ReShadeBloom.Value = settings.Bloom;
@@ -96,7 +93,6 @@ public partial class DisplayPage : Page
             ReShadeCancelInstall.Visibility = _session.ReShadeInstalling && _session.ReShadeInstallation.CanCancel ? Visibility.Visible : Visibility.Collapsed;
             ReShadeInstallStatus.Text = _session.ReShadeInstallation.Message;
             if (_deploymentTarget != _session.CurrentTarget) { ReShadeDeployResult.Text = ""; _deploymentTarget = _session.CurrentTarget; }
-            RefreshDlss5();
         }
         finally { _updating = false; }
     }
@@ -141,7 +137,7 @@ public partial class DisplayPage : Page
         finally { _enablePending = false; Refresh(); }
     }
     private static string BuildInstallPrompt(ReShadeDependencies report) => report.Message
-        + "\n\n是否自动下载安装？将从 ReShade 官网和效果库作者的 GitHub 下载固定版本，经 SHA-256 校验后安装 Vulkan 运行库、SweetFX / qUINT、Add-on 和三个预设，并备份现有配置。"
+        + "\n\n是否自动下载安装？将从 ReShade 官网和效果库作者的 GitHub 下载固定版本，经 SHA-256 校验后安装 Vulkan 运行库、SweetFX / qUINT、Add-on 和七个预设，并备份现有配置。"
         + "\n安装可能需要 Windows 管理员确认；完成后需要您正常重启游戏。"
         + "\n\n官方完整 Add-on 支持版提示：用于多人游戏可能导致封禁。是否继续安装？";
     private async void ReShadeInstallClick(object sender, RoutedEventArgs e)

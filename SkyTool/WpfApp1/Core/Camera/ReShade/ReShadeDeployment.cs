@@ -8,8 +8,8 @@ public static class ReShadeDeployment
 {
     public const int SupportedApiVersion = 20;
     public const string OfficialDownloadPage = "https://reshade.me/#download";
-    private static readonly string[] Presets = { "Clear.ini", "Dream.ini", "Cinema.ini" };
-    private static readonly string[] Effects = { "LumaSharpen.fx", "Tonemap.fx", "qUINT_bloom.fx", "Curves.fx", "FilmGrain.fx", "ReShade.fxh", "ReShadeUI.fxh", "qUINT_common.fxh" };
+    private static IEnumerable<string> Presets => ReShadePresets.FileNames;
+    private static IEnumerable<string> Effects => ReShadePresets.RequiredEffectFiles;
 
     public static string DescribeMissingDependencies(string gameExecutable)
         => Inspect(gameExecutable).Message;
@@ -24,7 +24,7 @@ public static class ReShadeDeployment
         if (!runtime) missing.Add("ReShade 6.8.0 完整支持版 Vulkan 运行库");
         if (!File.Exists(Path.Combine(root, "ReShade.ini"))) missing.Add("ReShade 安装配置");
         if (!File.Exists(Path.Combine(addon, "SkyCamera.ReShade.addon64")) && !File.Exists(Path.Combine(addon, "SkyCamera.ReShade.addon"))) missing.Add("SkyCamera Add-on");
-        if (Presets.Any(name => !File.Exists(Path.Combine(addon, "SkyCamera", "Presets", name)))) missing.Add("三个滤镜预设");
+        if (Presets.Any(name => !File.Exists(Path.Combine(addon, "SkyCamera", "Presets", name)))) missing.Add("七个滤镜预设");
         var searchPaths = (config.Get("GENERAL", "EffectSearchPaths") ?? @".\reshade-shaders\Shaders\**")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -52,6 +52,11 @@ public static class ReShadeDeployment
         string source = Path.Combine(payloadDirectory, "SkyCamera.ReShade.addon64");
         foreach (string path in new[] { source }.Concat(Presets.Select(name => Path.Combine(payloadDirectory, "Presets", name))))
             if (!File.Exists(path)) throw new FileNotFoundException("发布包缺少 ReShade 部署文件，请重新完整解压程序。", path);
+        string bundled = Path.Combine(payloadDirectory, "Effects");
+        var bundledFiles = Directory.Exists(bundled) ? Directory.GetFiles(bundled,"*",SearchOption.AllDirectories) : Array.Empty<string>();
+        foreach(string name in Effects)
+            if(!bundledFiles.Any(file=>Path.GetFileName(file).Equals(name,StringComparison.OrdinalIgnoreCase)))
+                throw new FileNotFoundException("发布包缺少内置滤镜效果，请重新完整解压程序。",name);
         string backup = Path.Combine(root, "SkyCamera-ReShade-Backup", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(backup);
         if (File.Exists(configPath)) File.Copy(configPath, Path.Combine(backup, "ReShade.ini"));
@@ -68,6 +73,16 @@ public static class ReShadeDeployment
             if (File.Exists(target)) File.Copy(target, Path.Combine(backup, name));
             File.Copy(Path.Combine(payloadDirectory, "Presets", name), target, true);
         }
+        // 着色器随程序离线提供，既有用户不必再次下载效果库。
+        string effectRoot=Path.Combine(root,"reshade-shaders","SkyCamera");
+        foreach(string file in bundledFiles) {
+            string relative=Path.GetRelativePath(bundled,file),target=Path.Combine(effectRoot,relative);
+            EnsureInside(root,target);Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            if(File.Exists(target)) {
+                string old=Path.Combine(backup,"effects",relative);Directory.CreateDirectory(Path.GetDirectoryName(old)!);File.Copy(target,old);
+            }
+            File.Copy(file,target,true);
+        }
         File.Copy(source, Path.Combine(destination, "SkyCamera.ReShade.addon64"), true);
         // 同一 Add-on 的两个后缀不能同时被 ReShade 加载，重复版本移入备份。
         string duplicate = Path.Combine(destination, "SkyCamera.ReShade.addon");
@@ -75,12 +90,16 @@ public static class ReShadeDeployment
         config.Set("ADDON", "AddonPath", addonPath);
         config.Set("GENERAL", "PerformanceMode", "0");
         config.Set("GENERAL", "LoadOnlyEnabledEffects", "0");
+        string effectSearch=config.Get("GENERAL","EffectSearchPaths")??"";
+        const string bundledSearch=@".\reshade-shaders\SkyCamera\Shaders\**";
+        if(!effectSearch.Split(',',StringSplitOptions.TrimEntries).Contains(bundledSearch,StringComparer.OrdinalIgnoreCase))
+            config.Set("GENERAL","EffectSearchPaths",string.IsNullOrWhiteSpace(effectSearch)?bundledSearch:effectSearch+","+bundledSearch);
         foreach (string key in new[] { "KeyOverlay", "KeyEffects", "KeyScreenshot" }) config.Set("INPUT", key, "0,0,0,0");
         // 外部控制无需首次教程。只禁用热键会让“按空键开始教程”横幅永久保留。
         config.Set("OVERLAY", "TutorialProgress", "4");
         config.Set("OVERLAY", "ShowPresetTransitionMessage", "0");
         config.Save(configPath);
-        return "已部署 API 20 Add-on、三个预设和无叠加层配置，原文件已备份至：" + backup
+        return "已部署 API 20 Add-on、七个预设、内置效果库和无叠加层配置，原文件已备份至：" + backup
             + "。这一步不安装 ReShade 运行库。请通过官方完整 Add-on 支持版为 Sky.exe 安装 Vulkan、SweetFX 和 qUINT，然后重启游戏。";
     }
 

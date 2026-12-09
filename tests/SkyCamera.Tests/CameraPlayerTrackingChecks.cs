@@ -134,9 +134,9 @@ internal static class CameraPlayerTrackingChecks
             route.Points[0] with{Duration=.2f,Look=CameraRouteLook.Player,Aim=CameraRouteAim.Strict},
             route.Points[1] with{Duration=.2f,Look=CameraRouteLook.None,Aim=CameraRouteAim.Soft},
             route.Points[1] with{Id=Guid.NewGuid(),Look=CameraRouteLook.Fixed,Aim=CameraRouteAim.Strict,Hold=1}}};
-        Bind(0);Target(-20,2,10);Start();for(int n=0;n<25;n++)Step();
+        Bind(0);Target(-20,2,10);Start();for(int n=0;n<20;n++)Step();micros++;step(Vector3.UnitZ,micros,Vector3.Zero);
         output=new(rf(node+0x140),rf(node+0x144),rf(node+0x148));
-        check(r(routeState+12)==1&&Vector3.Distance(output,Vector3.UnitZ)<.0001,"no-target outgoing segment ignores both a global route player and the next fixed-target keyframe");
+        check(r(routeState+12)==1&&Vector3.Distance(output,Vector3.UnitZ)<.0001,"player release reaches recorded orientation continuously at the shared keyframe");
         for(int n=0;n<20;n++)Step();p=new(rf(node+0x130),rf(node+0x134),rf(node+0x138));output=new(rf(node+0x140),rf(node+0x144),rf(node+0x148));
         check(r(routeState+12)==2&&Vector3.Distance(output,Vector3.Normalize(route.Target.Position-p))<.0001,"fixed segment independently takes over after a no-target segment");
         i(routeState+4,0);
@@ -146,8 +146,8 @@ internal static class CameraPlayerTrackingChecks
         int firstApplied=r(segment+132);p=new(rf(node+0x130),rf(node+0x134),rf(node+0x138));
         output=new(rf(node+0x140),rf(node+0x144),rf(node+0x148));
         check(r(routeState+12)==1&&r(segment+192+8)==1&&Math.Abs(rf(segment+192+176)-2.45f)<.0001
-            &&Vector3.Dot(output,Vector3.Normalize(new Vector3(4,2.45f,10)-p))>.99f,
-            "next player segment uses its own lower-body binding instead of the previous segment height");
+            &&Vector3.Distance(output,new(rf(segment+192+160),rf(segment+192+164),rf(segment+192+168)))<.0001f,
+            "next player segment uses its own lower-body binding and continuous soft history instead of the previous segment height");
         Target(-20,10,0);Step();p=new(rf(node+0x130),rf(node+0x134),rf(node+0x138));
         var softOutput=new Vector3(rf(node+0x140),rf(node+0x144),rf(node+0x148));
         check(Vector3.Distance(softOutput,output)>.0001&&Vector3.Distance(softOutput,Vector3.Normalize(new Vector3(-20,10.45f,0)-p))>.01
@@ -155,13 +155,13 @@ internal static class CameraPlayerTrackingChecks
         i(routeState+4,0);route=route with{Target=new("CandleSpace",0,0,100),Points=[
             route.Points[0] with{Look=CameraRouteLook.Fixed,Aim=CameraRouteAim.Strict},route.Points[1]]};
         Bind(1,true,.45f);Start();for(int n=0;n<25;n++)Step();
-        var beforeSoft=new Vector3(rf(node+0x140),rf(node+0x144),rf(node+0x148));Step();
+        var beforeSoft=new Vector3(rf(node+0x140),rf(node+0x144),rf(node+0x148));micros++;step(Vector3.UnitZ,micros,Vector3.Zero);
         var enteringSoft=new Vector3(rf(node+0x140),rf(node+0x144),rf(node+0x148));
         check(r(routeState+12)==1&&Vector3.Distance(beforeSoft,enteringSoft)<.0001,
-            "soft player segment starts from the previous fixed-focus view without an abrupt target-change snap");
-        Step();check(Vector3.Distance(enteringSoft,new(rf(node+0x140),rf(node+0x144),rf(node+0x148)))>.0001,
-            "soft segment then eases toward its own player target on subsequent frames");
-        i(routeState+4,0);route=route with{Points=[route.Points[0] with{Path=CameraRoutePath.Cut},route.Points[1]]};
+            "soft player segment inherits its already blended endpoint without an abrupt target-change snap");
+        Target(-15,10,0);Step();check(Vector3.Distance(enteringSoft,new(rf(node+0x140),rf(node+0x144),rf(node+0x148)))>.0001,
+            "soft segment continues easing toward its moving player target after the transition");
+        i(routeState+4,0);Target(-20,10,0);route=route with{Points=[route.Points[0] with{Path=CameraRoutePath.Cut},route.Points[1]]};
         Bind(1,true,.45f);Start();for(int n=0;n<27;n++)Step();p=new(rf(node+0x130),rf(node+0x134),rf(node+0x138));
         check(Vector3.Distance(new(rf(node+0x140),rf(node+0x144),rf(node+0x148)),Vector3.Normalize(new Vector3(-20,10.45f,0)-p))<.0001,
             "a cut into soft tracking snaps to the destination target instead of carrying the previous view across the teleport");
@@ -171,6 +171,41 @@ internal static class CameraPlayerTrackingChecks
         check(r(routeState+4)==2&&Vector3.Distance(beforeLostCut,new(rf(node+0x140),rf(node+0x144),rf(node+0x148)))<.0001,
             "a target lost at a cut boundary pauses with the last displayed direction instead of falling back to recorded aim");
         i(routeState+4,0);i(data+816,0);put(target+0x10AE0,new byte[]{8,0,1,0});
+        // Two independently validated UIDs, not two aliases for one actor.
+        long second=player+2*0x10D60,secondPosition=alloc(4096),secondNode=alloc(4096);
+        q(second,vtable);q(second+0x78,secondNode);q(secondNode,second);q(secondNode+0x658,second);
+        q(second+0x38,secondPosition-second-0x38);b(second+0xB930,0);put(second+0x10AE0,new byte[]{8,0,2,0});
+        for(int n=0;n<4;n++)i(second+0xB934+4*n,identity[n]+100);
+        f(secondPosition,20);f(secondPosition+4,2);f(secondPosition+8,10);Target(-20,2,10);
+        route=route with{Points=[route.Points[0] with{Duration=.4f,Path=CameraRoutePath.Straight,Look=CameraRouteLook.Player,Aim=CameraRouteAim.Strict,PlayerIdentity="a"},
+            route.Points[1] with{Duration=.4f,Look=CameraRouteLook.Player,Aim=CameraRouteAim.Strict,PlayerIdentity="b",PlayerHeight=1.2f,Hold=0},
+            route.Points[1] with{Id=Guid.NewGuid(),Look=CameraRouteLook.None,Hold=.2f}]};
+        void BindPair(){
+            Bind(0);Bind(1);long next=segment+192;
+            q(next+48,second);q(next+56,secondPosition);q(next+64,secondNode);i(next+92,2);
+            for(int n=0;n<4;n++)i(next+100+4*n,identity[n]+100);
+        }
+        Vector3 View()=>new(rf(node+0x140),rf(node+0x144),rf(node+0x148));
+        foreach(int fps in new[]{30,60,120,240}){
+            BindPair();Start();var last=View();long elapsed=0;
+            for(int n=1;n<=fps;n++){
+                long next=(long)Math.Round(n*800000.0/fps);micros+=next-elapsed;elapsed=next;
+                step(Vector3.UnitZ,micros,Vector3.Zero);var current=View();
+                check(Vector3.Distance(last,current)<.3f&&Math.Abs(current.Length()-1)<.0001,
+                    "UID A to UID B to recorded aim remains bounded and normalized at "+fps+" FPS frame "+n);last=current;
+            }
+            Step();check(r(routeState+12)==2&&Vector3.Distance(View(),Vector3.UnitZ)<.0001,
+                "different-player transition and unlock reach recorded final view at "+fps+" FPS");i(routeState+4,0);
+        }
+        BindPair();Start();for(int n=0;n<10;n++)Step();var beforeLoss=View();
+        put(second+0x10AE0,new byte[]{0,0,2,0});Step();
+        check(r(routeState+4)==2&&Vector3.Distance(View(),beforeLoss)<.0001,
+            "losing a destination UID during its blend pauses and holds the displayed view");
+        var pausedSeconds=System.Runtime.InteropServices.Marshal.ReadInt64((IntPtr)(routeState+16));
+        for(int n=0;n<5;n++)Step();
+        check(System.Runtime.InteropServices.Marshal.ReadInt64((IntPtr)(routeState+16))==pausedSeconds&&Vector3.Distance(View(),beforeLoss)<.0001,
+            "a lost participating UID cannot advance the route clock or replace the held direction");
+        i(routeState+4,0);i(data+816,0);
         long orbit=track+CameraController.OrbitOffset;
         void OrbitStart(bool soft=false,float height=1.2f){
             Configure(1,soft,height);Step();put(orbit,new byte[192]);

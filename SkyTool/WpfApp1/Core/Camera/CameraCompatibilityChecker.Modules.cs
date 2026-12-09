@@ -50,6 +50,25 @@ internal sealed partial class CameraCompatibilityChecker
         (0x1FE5AA0, "55564883EC28488D6C24204889CEC5FA10811C2F0000")
     };
 
+    // 使用方只读复核自己的依赖，不能重新检查可能已由相机正常接管的其他挂钩入口。
+    internal Sky.Camera.ReShade.ReShadeCaptureTarget ReadCaptureTarget()
+    {
+        long context = Context(), avatar = P(context + 0x330), renderer = P(context + 0x1C0);
+        ValidateActor();
+        ValidateCapture();
+        if (Context() != context || P(context + 0x330) != avatar || P(context + 0x1C0) != renderer)
+            throw new InvalidDataException("角色或渲染器正在切换，暂缓 ReShade 拍摄联动。");
+        return new((ulong)_module, (ulong)context, (ulong)checked(avatar + 0x30), (ulong)renderer,
+            (ulong)Environment.TickCount64);
+    }
+
+    internal static void RequireCalibrationInterfaces(GameProcessIdentity target)
+    {
+        using var memory = new CompatibilityMemory(target);
+        new CameraCompatibilityChecker(memory.Module, memory.Read, memory.RequireRange, _ => { }).ValidateActor();
+        memory.RequireIdentity();
+    }
+
     [CameraInterface("capture", "原生拍摄与 ReShade 拍摄联动")]
     private void ValidateCapture()
     {

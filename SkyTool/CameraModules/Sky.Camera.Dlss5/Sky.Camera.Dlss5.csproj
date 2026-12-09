@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
- <PropertyGroup><Nullable>enable</Nullable></PropertyGroup>
- <ItemGroup><Compile Include="../../WpfApp1/Core/Camera/Dlss5/*.cs"/></ItemGroup>
- <ItemGroup><ProjectReference Include="../Sky.Camera.ReShade/Sky.Camera.ReShade.csproj"/></ItemGroup>
- <ItemGroup><InternalsVisibleTo Include="SkyCamera.Dlss5.Tests"/></ItemGroup>
-</Project>

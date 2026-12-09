@@ -83,11 +83,13 @@
    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
     <RadioButton x:Name="KeyframePageButton" GroupName="MotionPage" Content="关键帧运镜系统" IsChecked="True" Checked="MotionPageChanged" Margin="0,0,24,0"/>
     <RadioButton x:Name="ManualPageButton" GroupName="MotionPage" Content="手动运镜系统" Checked="MotionPageChanged" Margin="0,0,24,0"/>
-    <RadioButton x:Name="ActorsPageButton" GroupName="MotionPage" Content="演员列表" Checked="MotionPageChanged"/>
+    <RadioButton x:Name="ActorsPageButton" GroupName="MotionPage" Content="演员列表" Checked="MotionPageChanged" Margin="0,0,24,0"/>
+    <RadioButton x:Name="VideoPageButton" GroupName="MotionPage" Content="视频后处理" Checked="MotionPageChanged"/>
    </StackPanel>
   </StackPanel>
   <Grid x:Name="MotionBoard" Grid.Row="1">
    <Grid x:Name="ActorsWorkspace" Visibility="Collapsed"><local:CameraActorsPanel x:Name="ActorsPanel"/></Grid>
+   <Grid x:Name="VideoWorkspace" Visibility="Collapsed"><local:VideoPostPanel x:Name="VideoPanel"/></Grid>
    
    <Grid x:Name="RouteWorkspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="172"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*" MinWidth="514"/></Grid.ColumnDefinitions>

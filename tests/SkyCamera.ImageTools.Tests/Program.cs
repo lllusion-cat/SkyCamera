@@ -101,6 +101,7 @@ internal static class Program
             }
             upscaler.Dispose(); Throws<ObjectDisposedException>(() => upscaler.Upscale(image), "disposed module rejects use");
             Protocol();
+            PresetCatalog();
             CaptureRenderer();
             AddonRegistration();
             Deployment();
@@ -112,7 +113,7 @@ internal static class Program
     {
         Check(Marshal.SizeOf<ReShadePacket>() == ReShadePacket.ByteSize && Marshal.OffsetOf<ReShadePacket>(nameof(ReShadePacket.ControllerHeartbeat)).ToInt32() == 72
             && Marshal.OffsetOf<ReShadePacket>(nameof(ReShadePacket.ControllerToken)).ToInt32() == 96, "C# packet size and offsets match native static_asserts");
-        for (int i = 0; i < 3; i++) { var p = ReShadeSettings.Preset(i); p.Validate(); Check(!p.Enabled && p.PresetIndex == i, "preset starts disabled " + i); }
+        for (int i = 0; i < ReShadePresets.All.Count; i++) { var p = ReShadeSettings.Preset(i); p.Validate(); Check(!p.Enabled && p.PresetIndex == i, "preset starts disabled " + i); }
         Check(new ReShadeSettings().ApplyToCapture && !((new ReShadeSettings { ApplyToCapture=false }).SelectPreset(2)).ApplyToCapture, "capture enabled by default and preserved on preset change");
         Throws<ArgumentOutOfRangeException>(() => (new ReShadeSettings { Bloom = float.NaN }).Validate(), "reject non-finite ReShade uniform");
         int pid = Environment.ProcessId; long created = DateTime.UtcNow.ToFileTimeUtc(); string name = ReShadePacket.Name(pid, created);
@@ -126,6 +127,11 @@ internal static class Program
             view.Read(0, out packet);
             Check(packet.Enabled == 1 && packet.Sequence == 9 && packet.PresetIndex == 1 && packet.Bloom == ReShadeSettings.Preset(1).Bloom && packet.ControllerToken != 0, "shared memory publishes complete atomic preset snapshot");
             Check(packet.CapturePolicy==0 && packet.CaptureModule==1 && packet.CaptureContext==2 && packet.CapturePlayer==3 && packet.CaptureRenderer==4 && packet.CaptureHeartbeat==5, "capture preference and validated identity publish atomically");
+            Throws<InvalidOperationException>(()=>ipc.Exchange(ReShadeSettings.Preset(6,true),ReShadeCommand.Preset,10),"new styles reject an old loaded addon before writing commands");
+            view.Read(0,out packet);Check(packet.Sequence==9,"old addon capability rejection preserves the current command");
+            packet.Capabilities=3;view.Write(0,ref packet);
+            ipc.Exchange(ReShadeSettings.Preset(6,true) with {ApplyToCapture=false},ReShadeCommand.Preset,10);
+            view.Read(0,out packet);Check(packet.PresetIndex==6 && packet.CapturePolicy==0,"capable addon receives the full new style and independent capture policy");
             using var duplicate = new ReShadeSharedMemory(pid, created);
             Throws<InvalidOperationException>(() => duplicate.Exchange(new(), ReShadeCommand.Enable, 1), "second controller cannot take active lease");
         }
@@ -142,7 +148,26 @@ internal static class Program
         var start=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"SkyCamera.ReShade.ProtocolFixture.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
         start.ArgumentList.Add("--capture-checks"); using var p=Process.Start(start)!;
         string output=p.StandardOutput.ReadToEnd();
-        Check(p.WaitForExit(10000)&&p.ExitCode==0&&output.Trim()=="capture-checks|78", "native capture renderer runs 78 pixel, final-pass, native target identity, host-read, resource, runtime lifetime, foreign API/device and viewfinder checks");
+        Check(p.WaitForExit(10000)&&p.ExitCode==0&&output.Trim()=="capture-checks|94", "native capture renderer runs 94 pixel, variable effect chain, final-pass, native target identity, host-read, resource, runtime lifetime, foreign API/device, shortcut recording and viewfinder checks");
+    }
+    static void PresetCatalog()
+    {
+        var start=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"SkyCamera.ReShade.ProtocolFixture.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
+        start.ArgumentList.Add("--preset-catalog");using var p=Process.Start(start)!;var rows=p.StandardOutput.ReadToEnd().Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        Check(p.WaitForExit(10000)&&p.ExitCode==0&&rows.Length==ReShadePresets.All.Count,"C# and production native preset catalogs have the same size");
+        foreach(var preset in ReShadePresets.All) {
+            var parts=rows[preset.Index].Split('|');var ini=File.ReadAllLines(Path.Combine(AppContext.BaseDirectory,"ReShade","Presets",preset.FileName));
+            Check(parts[0]==preset.FileName && ini.Contains("Techniques="+parts[1]) && ini.Contains("TechniqueSorting="+parts[1]),"screen and capture preserve the actual INI effect order for "+preset.Name);
+            var values=ini.Where(l=>l.Contains('=')).ToArray();
+            Check(values.Contains("sharp_strength="+preset.Sharpen.ToString("0.##",CultureInfo.InvariantCulture)) || preset.Index<3,"new preset sharpness matches WPF default for "+preset.Name);
+        }
+        Throws<ArgumentOutOfRangeException>(()=>ReShadeSettings.Preset(7),"unknown preset index is rejected");
+    }
+    static void PreparePresetPayload(string payload)
+    {
+        foreach(string source in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory,"ReShade"),"*",SearchOption.AllDirectories)) {
+            string target=Path.Combine(payload,Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory,"ReShade"),source));Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(source,target,true);
+        }
     }
     static void NativeProtocol()
     {
@@ -206,7 +231,7 @@ internal static class Program
         Directory.CreateDirectory(game); Directory.CreateDirectory(Path.Combine(payload,"Presets"));
         string executable = Path.Combine(game, "Sky.exe"); File.WriteAllText(executable,"fixture");
         File.Copy(Path.Combine(AppContext.BaseDirectory,"SkyCamera.ReShade.addon64"),Path.Combine(payload,"SkyCamera.ReShade.addon64"));
-        foreach(string name in new[]{"Clear.ini","Dream.ini","Cinema.ini"}) File.WriteAllText(Path.Combine(payload,"Presets",name),"fixture preset");
+        PreparePresetPayload(payload);
         Check(ReShadeDeployment.DescribeMissingDependencies(executable).Contains("ReShade 安装配置"), "uninstalled game reports missing runtime configuration instead of pretending effects are active");
         string config=Path.Combine(game,"ReShade.ini");
         File.WriteAllText(config,"; keep comment\n[ADDON]\nAddonPath = custom-addons\n[GENERAL]\nEffectSearchPaths = .\\custom-shaders\\**\nOtherSetting=retain\n[INPUT]\nKeyOverlay=36,0,0,0\n");
@@ -215,10 +240,10 @@ internal static class Program
         string message=ReShadeDeployment.DeployAddon(executable,payload);
         Check(File.Exists(Path.Combine(addons,"SkyCamera.ReShade.addon64")) && !File.Exists(Path.Combine(addons,"SkyCamera.ReShade.addon")) && message.Contains("不安装 ReShade 运行库"),"deployment respects custom addon path and backs up duplicate extension without claiming runtime installation");
         string merged=File.ReadAllText(config);
-        Check(merged.Contains("OtherSetting=retain") && merged.Contains("EffectSearchPaths = .\\custom-shaders\\**") && merged.Contains("KeyOverlay=0,0,0,0"),"deployment preserves unrelated config and shader paths while disabling overlay keys");
+        Check(merged.Contains("OtherSetting=retain") && ReShadeDeployment.Ini.Load(config).Get("GENERAL","EffectSearchPaths")!.Split(',').Contains(@".\custom-shaders\**") && merged.Contains("KeyOverlay=0,0,0,0"),"deployment preserves unrelated config and shader paths while disabling overlay keys");
         Check(merged.Contains("TutorialProgress=4") && merged.Contains("ShowPresetTransitionMessage=0"), "external control completes first-run tutorial instead of leaving a permanent installation banner");
         Check(Directory.GetFiles(Path.Combine(game,"SkyCamera-ReShade-Backup"),"ReShade.ini",SearchOption.AllDirectories).Length==1 && File.Exists(Path.Combine(addons,"SkyCamera","Presets","Cinema.ini")),"deployment backs up configuration and supplies full preset directory layout");
-        Check(ReShadeDeployment.DescribeMissingDependencies(executable).Contains("SweetFX / qUINT") && !ReShadeDeployment.DescribeMissingDependencies(executable).Contains("三个滤镜预设"),"missing effect packages remain actionable after successful addon deployment");
+        Check(!ReShadeDeployment.DescribeMissingDependencies(executable).Contains("SweetFX / qUINT") && !ReShadeDeployment.DescribeMissingDependencies(executable).Contains("七个滤镜预设"),"offline payload supplies all seven presets and complete author effects without downloading");
         Directory.CreateDirectory(Path.Combine(game,"custom-shaders","nested"));
         foreach(string name in new[]{"LumaSharpen.fx","Tonemap.fx","qUINT_bloom.fx","Curves.fx","FilmGrain.fx","ReShade.fxh","ReShadeUI.fxh","qUINT_common.fxh"}) File.WriteAllText(Path.Combine(game,"custom-shaders","nested",name),"fixture");
         Check(!ReShadeDeployment.Inspect(executable).Missing.Any(item=>item.Contains("效果库")) && !ReShadeDeployment.Inspect(executable).Ready,"deployment probe follows shader paths and never treats missing Vulkan layer as installed");
@@ -239,7 +264,7 @@ internal static class Program
         string game = Path.Combine(root,"game"); Directory.CreateDirectory(game); string executable=Path.Combine(game,"Sky.exe"); File.WriteAllText(executable,"fixture");
         string payload=Path.Combine(root,"payload");Directory.CreateDirectory(Path.Combine(payload,"Presets"));
         File.Copy(Path.Combine(AppContext.BaseDirectory,"SkyCamera.ReShade.addon64"),Path.Combine(payload,"SkyCamera.ReShade.addon64"));
-        foreach(string name in new[]{"Clear.ini","Dream.ini","Cinema.ini"}) File.WriteAllText(Path.Combine(payload,"Presets",name),"test preset");
+        PreparePresetPayload(payload);
         string config=Path.Combine(game,"ReShade.ini"); File.WriteAllText(config,"[GENERAL]\nEffectSearchPaths=.\\existing\\**\nKeepMe=42\n[INPUT]\nKeyOverlay=36,0,0,0\n");
         bool runtime=false;int calls=0;
         installer.RuntimeInstalled = _=>runtime;
@@ -248,7 +273,7 @@ internal static class Program
         Check(calls==1 && File.Exists(Path.Combine(installed.BackupDirectory,"ReShade.ini")),"installation backs up existing configuration before running official runtime step");
         var report=ReShadeDeployment.Inspect(executable);
         Check(report.Missing.Length==1 && report.Missing[0].Contains("Vulkan 运行库"),"actual shader and header deployment passes file inspection without pretending a runtime test double registered a real layer");
-        Check(Directory.GetFiles(Path.Combine(game,"reshade-shaders","SkyCamera","Shaders"),"*.fx",SearchOption.AllDirectories).Length==5,"installer deploys precisely five controlled effects with their full include dependencies");
+        Check(Directory.GetFiles(Path.Combine(game,"reshade-shaders","SkyCamera","Shaders"),"*.fx",SearchOption.AllDirectories).Length==12,"installer deploys precisely twelve controlled effects with their full include dependencies");
         string merged=File.ReadAllText(config);
         Check(merged.Contains("KeepMe=42") && merged.Contains("existing") && merged.Contains("SkyCamera\\Shaders\\**") && merged.Contains("KeyOverlay=0,0,0,0"),"dependency install preserves user config and search paths and disables overlay keys");
         await installer.InstallAsync(executable,payload,progress);

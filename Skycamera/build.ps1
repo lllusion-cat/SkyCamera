@@ -1,6 +1,18 @@
-param([switch]$SelfContained = $true, [string]$OutputRoot = '', [string]$ArchiveDirectory = '', [string]$GitHubRepository = 'lllusion-cat/SkyCamera-Update', [string]$PreviousOssManifest = '', [string]$GitHubTag = '', [switch]$ReuseVersion, [switch]$BuildOnly, [ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+﻿param([switch]$SelfContained = $true, [string]$OutputRoot = '', [string]$ArchiveDirectory = '', [string]$GitHubRepository = 'lllusion-cat/SkyCamera-Update', [string]$PreviousOssManifest = '', [string]$GitHubTag = '', [switch]$ReuseVersion, [switch]$BuildOnly, [ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$StagingRoot = '', [string]$FfmpegDirectory = '', [string]$OssAssetRoot = '', [string]$VideoModelDirectory = '')
 $ErrorActionPreference = 'Stop'
 if (!$BuildOnly -and !$SelfContained) { throw '模块化发布需要自带运行环境，请保留 SelfContained。' }
+if ($FfmpegDirectory) {
+    $FfmpegDirectory = [IO.Path]::GetFullPath($FfmpegDirectory)
+    foreach ($tool in @('ffmpeg.exe','ffprobe.exe')) {
+        if (!(Test-Path -LiteralPath (Join-Path $FfmpegDirectory $tool) -PathType Leaf)) { throw "Missing video tool: $tool" }
+    }
+}
+if ($VideoModelDirectory) {
+    $VideoModelDirectory = [IO.Path]::GetFullPath($VideoModelDirectory)
+    foreach ($required in @('RIFE/rife49.onnx')) {
+        if (!(Test-Path -LiteralPath (Join-Path $VideoModelDirectory $required))) { throw "Missing bundled video model asset: $required" }
+    }
+}
 . (Join-Path $PSScriptRoot 'versioning.ps1')
 $versionFile = Join-Path $PSScriptRoot 'Version.props'
 if ($GitHubTag -and !$ReuseVersion) { throw 'Tagged builds must use -ReuseVersion; allocate and commit the version before tagging.' }
@@ -38,7 +50,9 @@ if (!(Test-Path -LiteralPath $nativeMonitor) -or (Get-Item $nativeMonitorSource)
     if ($LASTEXITCODE -ne 0) { throw 'Native monitor build failed' }
 }
 $releaseId = $cameraVersion + '-' + [guid]::NewGuid().ToString('N')
-$cameraStaging = Join-Path $PSScriptRoot ('.build-temp/SkyCamera-publish-' + [guid]::NewGuid().ToString('N'))
+if (!$StagingRoot) { $StagingRoot = Join-Path $PSScriptRoot '.build-temp' }
+$StagingRoot = [IO.Path]::GetFullPath($StagingRoot)
+$cameraStaging = Join-Path $StagingRoot ('SkyCamera-publish-' + [guid]::NewGuid().ToString('N'))
 $artifactDirectory = Join-Path $cameraStaging 'artifacts'
 New-Item -ItemType Directory -Path $ArchiveDirectory -Force | Out-Null
 $appStaging = Join-Path $cameraStaging 'app'
@@ -50,14 +64,38 @@ New-Item -ItemType Directory -Path $appStaging,$installStaging,$updaterStaging,$
 if ($LASTEXITCODE -ne 0) { throw "SkyCamera publish failed: $LASTEXITCODE" }
 & dotnet publish (Join-Path $PSScriptRoot 'HealthCheck/SkyCamera.HealthCheck.csproj') -c Release -r win-x64 --self-contained true --artifacts-path $artifactDirectory $versionArgument '-p:PublishSingleFile=false' '-p:PublishTrimmed=false' '-p:DebugType=None' '-p:DebugSymbols=false' -o $appStaging --nologo
 if ($LASTEXITCODE -ne 0) { throw "Candidate health probe publish failed: $LASTEXITCODE" }
-foreach ($assembly in @('SkyCamera.dll','SkyCamera.UI.dll','SkyCamera.HealthCheck.dll','SkyCamera.Update.Client.dll','SkyCamera.Update.Contracts.dll','Sky.Camera.Contracts.dll','Sky.Camera.Core.dll','Sky.Camera.Application.dll','Sky.Camera.Services.dll','Sky.Camera.Imaging.dll','Sky.Camera.ReShade.dll','Sky.Camera.Dlss5.dll')) {
+foreach ($assembly in @('SkyCamera.dll','SkyCamera.UI.dll','SkyCamera.HealthCheck.dll','SkyCamera.Update.Client.dll','SkyCamera.Update.Contracts.dll','Sky.Camera.Contracts.dll','Sky.Camera.Core.dll','Sky.Camera.Application.dll','Sky.Camera.Services.dll','Sky.Camera.Imaging.dll','Sky.Camera.Video.dll','Sky.Camera.ReShade.dll')) {
     Assert-SkyCameraAssemblyVersion (Join-Path $appStaging $assembly) $cameraVersion
 }
-foreach ($document in @('README.md','CHANGELOG.md','COMPATIBILITY.md','VERSIONING.md','IMAGE_REPAIR.md','DLSS5.md')) {
+foreach ($document in @('README.md','CHANGELOG.md','COMPATIBILITY.md','VERSIONING.md','IMAGE_REPAIR.md','VIDEO_POST.md')) {
     (Get-Content -LiteralPath (Join-Path $PSScriptRoot $document) -Raw).Replace('{{VERSION}}', $cameraVersion) |
         Set-Content -LiteralPath (Join-Path $appStaging $document) -Encoding utf8 -NoNewline
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ThirdParty') -Destination $appStaging -Recurse
+if ($FfmpegDirectory) {
+    $videoTools = Join-Path $appStaging 'Tools/ffmpeg'
+    New-Item -ItemType Directory -Path $videoTools -Force | Out-Null
+    foreach ($tool in @('ffmpeg.exe','ffprobe.exe')) { Copy-Item -LiteralPath (Join-Path $FfmpegDirectory $tool) -Destination $videoTools }
+    foreach ($document in @('LICENSE','README.txt')) {
+        $toolDocument = Join-Path (Split-Path $FfmpegDirectory -Parent) $document
+        if (Test-Path -LiteralPath $toolDocument) { Copy-Item -LiteralPath $toolDocument -Destination $videoTools }
+    }
+    'FFmpeg is a separate command-line program. Build/source distribution: https://www.gyan.dev/ffmpeg/builds/ . Upstream source: https://ffmpeg.org/download.html . See the included LICENSE and README.txt.' | Set-Content -LiteralPath (Join-Path $videoTools 'SOURCE.txt') -Encoding utf8
+}
+if ($VideoModelDirectory) {
+    $modelAssets = Join-Path $appStaging 'Assets/Models'
+    New-Item -ItemType Directory -Path $modelAssets -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $modelAssets 'RIFE') -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $VideoModelDirectory 'RIFE/rife49.onnx') -Destination (Join-Path $modelAssets 'RIFE/rife49.onnx')
+}
+# 只清理本次新建的应用暂存目录：调试符号和链接库不是运行时依赖。
+$resolvedAppStaging = [IO.Path]::GetFullPath($appStaging)
+if (![IO.Path]::GetRelativePath($cameraStaging,$resolvedAppStaging).Equals('app')) { throw 'Unexpected application staging directory.' }
+Get-ChildItem -LiteralPath $resolvedAppStaging -Recurse -File |
+    Where-Object { $_.Extension -in @('.pdb','.lib','.exp') } | Remove-Item -Force
+$obsoletePayload = @(Get-ChildItem -LiteralPath $resolvedAppStaging -Recurse -Force |
+    Where-Object { $_.Name -match '(?i)dlss|basicvsr' })
+if ($obsoletePayload.Count) { throw ('Removed feature assets reappeared in publication: ' + ($obsoletePayload.FullName -join ', ')) }
 $files = @(Get-ChildItem -LiteralPath $appStaging -File -Recurse | Sort-Object FullName | ForEach-Object {
     [ordered]@{ Path = [IO.Path]::GetRelativePath($appStaging,$_.FullName).Replace('\','/'); Length = $_.Length; Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
 })
@@ -89,7 +127,7 @@ Compress-Archive -Path (Join-Path $installStaging '*') -DestinationPath $cameraA
 foreach ($archive in @($cameraArchive,$updateArchive)) {
     ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($archive)) | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
 }
-$ossOutput = Join-Path $OutputRoot ('github-assets/' + $releaseId)
+$ossOutput = if ($OssAssetRoot) { Join-Path ([IO.Path]::GetFullPath($OssAssetRoot)) $releaseId } else { Join-Path $OutputRoot ('github-assets/' + $releaseId) }
 New-Item -ItemType Directory -Path (Split-Path -Parent $ossOutput) -Force | Out-Null
 & (Join-Path $PSScriptRoot 'export-oss-release.ps1') -ReleaseDirectory (Join-Path $installStaging ('releases/' + $releaseId)) -FullUpdatePackage $updateArchive -OutputDirectory $ossOutput -Repository $GitHubRepository -Tag $GitHubTag -PreviousManifest $PreviousOssManifest
 if ($LASTEXITCODE -ne 0) { throw 'OSS publication asset generation failed.' }
@@ -114,6 +152,7 @@ if (Test-Path -LiteralPath (Join-Path $OutputRoot 'active.json')) {
     if (!(Test-Path -LiteralPath $installedSource)) { Copy-Item -LiteralPath (Join-Path $installStaging 'update-source.json') -Destination $installedSource }
 } else {
     # Archive/OSS generation may already have created OutputRoot. Do not mix with legacy files.
+    New-Item -ItemType Directory -Path $OutputRoot -Force | Out-Null
     $unexpected = @(Get-ChildItem -LiteralPath $OutputRoot -Force | Where-Object { $_.Name -notin @('packages','github-assets') })
     if ($unexpected.Count -gt 0) { throw "Output contains an old installation; migrate it before building: $OutputRoot" }
     foreach ($item in Get-ChildItem -LiteralPath $installStaging -Force) { Move-Item -LiteralPath $item.FullName -Destination $OutputRoot }
@@ -122,9 +161,9 @@ Write-Output (Join-Path $OutputRoot 'SkyCamera.exe')
 Write-Output $cameraArchive
 Write-Output $updateArchive
 & (Join-Path $PSScriptRoot 'prune-publications.ps1') -Keep 3 -PublicationRoot $OutputRoot -ArchiveDirectory $ArchiveDirectory
-# Clean only the fresh, verified project-local build directory, never arbitrary output paths.
+# Clean only this fresh GUID directory directly beneath the selected staging root.
 $resolvedStaging = [IO.Path]::GetFullPath($cameraStaging)
-$stagingParent = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '.build-temp')) + [IO.Path]::DirectorySeparatorChar
+$stagingParent = $StagingRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 if (!$resolvedStaging.StartsWith($stagingParent,[StringComparison]::OrdinalIgnoreCase)) { throw 'Staging cleanup escaped workspace.' }
 Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
 } finally { $cameraBuildLock.Dispose() }

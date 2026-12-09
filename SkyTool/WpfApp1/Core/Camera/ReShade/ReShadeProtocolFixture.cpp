@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <reshade.hpp>
 #include "ReShadeProtocol.h"
+#include "ReShadePresetCatalog.h"
 #include "../../../../../tests/SkyCamera.ImageTools.Tests/ReShadeCaptureChecks.h"
 #include "../../../../../tests/SkyCamera.ImageTools.Tests/ReShadeSessionChecks.h"
 // 替身仅用主绘制通道；此方法未在 SDK 函数表导出，不链接第二份 ImGui。
@@ -50,6 +51,17 @@ int wmain(int argc, wchar_t **argv) {
         FreeLibrary(addon);return result;
     }
     if (argc==2 && std::wstring(argv[1])==L"--capture-checks") return capture_test::run();
+    if(argc==2 && std::wstring(argv[1])==L"--preset-catalog") {
+        for(size_t i=0;i<std::size(preset_names);++i) {
+            std::cout<<std::filesystem::path(preset_names[i]).string()<<'|';bool comma=false;
+            for(size_t j=0;j<std::size(style_effects);++j)if(style_masks[i]&(1u<<j)) {
+                if(comma)std::cout<<',';comma=true;
+                std::cout<<style_effects[j].technique<<'@'<<style_effects[j].file;
+            }
+            std::cout<<std::endl;
+        }
+        return 0;
+    }
     if(argc==4 && std::wstring(argv[1])==L"--shader-kind") {
         std::ifstream input(argv[2],std::ios::binary);std::vector<char> bytes((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());
         auto kind=capture_shader_kind(bytes.data(),bytes.size());std::cout<<kind<<std::endl;

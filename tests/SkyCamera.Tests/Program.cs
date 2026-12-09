@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -24,6 +24,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if(args.Length==3&&args[0]=="--compatibility-live-check") return CameraCompatibilityChecks.VerifyProcess(int.Parse(args[1]),args[2]);
+        if(args.Length==1&&args[0]=="--route-check") { CameraRouteChecks.Run(Check); CameraMotionChecks.Run(Check); CameraShotChecks.Run(Check); Console.WriteLine($"{_checks} route and native motion checks passed"); return 0; }
         if(args.Length==3&&args[0]=="--player-uid-observe") return CameraPlayerUidLiveCheck.Run(int.Parse(args[1]),args[2]);
         if(args.Length==1&&args[0]=="--player-uid-check") { CameraPlayerUidChecks.Run(Check); CameraActorChecks.Run(Check); Console.WriteLine($"{_checks} player UID checks passed"); return 0; }
         if(args.Length==3&&args[0]=="--skating-live") return CameraSkatingLiveCheck.Run(int.Parse(args[1]),args[2]);
@@ -110,7 +111,7 @@ internal static partial class Program
             app.Startup += async (_, _) =>
             {
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-                try { if (args.Contains("--shots-ui-check")) await ShotsUi(); else if (args.Contains("--actors-ui-check")) await ActorsUi(); else if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-history-ui-check")) await RouteHistoryUi(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--image-tools-ui-check")) await Ui(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await ActorsUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RouteHistoryUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
+                try { if (args.Contains("--video-ui-check")) await VideoPostUi(); else if (args.Contains("--shots-ui-check")) await ShotsUi(); else if (args.Contains("--actors-ui-check")) await ActorsUi(); else if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-history-ui-check")) await RouteHistoryUi(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--image-tools-ui-check")) await Ui(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await VideoPostUi(); await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await ActorsUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RouteHistoryUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
                 finally { app.Shutdown(); }
             };
             app.Run(); if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
@@ -287,17 +288,8 @@ internal static partial class Program
             "game FPS controls are moved out of the camera page");
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(250);
         var display = (await VisiblePage<DisplayPage>(window));
-        var dlss5 = (FeatureStateButton)display.FindName("Dlss5Switch");
-        Check(dlss5.IsChecked == false && !dlss5.IsActive && !dlss5.IsEnabled, "experimental DLSS5 starts off without claiming neural rendering is active");
-        var dlssWarning = (TextBlock)display.FindName("Dlss5Warning");
-        var dlssColor = ((SolidColorBrush)dlssWarning.Foreground).Color;
-        Check(dlssColor.R > 200 && dlssColor.G < 100 && dlssWarning.Text.Contains("不稳定") && dlssWarning.Text.Contains("大量 GPU"),
-            "DLSS5 displays red instability and high GPU resource warning");
-        Check(!((Button)display.FindName("Dlss5LaunchButton")).IsEnabled && !((Button)display.FindName("Dlss5RemoveButton")).IsEnabled,
-            "DLSS5 launch and uninstall require a verified managed deployment");
-        Check(((TextBox)display.FindName("Dlss5GamePath")).IsReadOnly && display.FindName("Dlss5InspectButton") != null,
-            "DLSS5 exposes explicit path selection and read-only detection");
-        await CheckDlss5DeploymentGuide(display);
+        Check(display.FindName("Dlss5Card")==null && display.FindName("Dlss5Switch")==null,
+            "removed experimental deployment has no display controls");
         display.InspectReShadeDependencies = () => Task.FromResult(new Sky.Camera.ReShade.ReShadeDependencies(Array.Empty<string>(), true, "fixture dependencies installed"));
         var recording = (FeatureStateButton)display.FindName("RecordingSwitch");
         var recordingFps = (ComboBox)display.FindName("RecordingFpsPicker");
@@ -307,9 +299,9 @@ internal static partial class Program
         var gameFps = (ComboBox)display.FindName("GameFpsPicker");
         var photoSceneSwitch = (FeatureStateButton)display.FindName("PhotoSceneSwitch");
         var reShadePresets = (ComboBox)display.FindName("ReShadePresetPicker");
-        Check(!photoSceneSwitch.IsEnabled && photoSceneSwitch.IsChecked==false && reShadePresets.Items.Count == 3
+        Check(!photoSceneSwitch.IsEnabled && photoSceneSwitch.IsChecked==false && reShadePresets.Items.Count == 7
             && photoSceneSwitch.Content.ToString() == "ReShade画质调优",
-            "ReShade replaces native scene quality with three presets and defaults off until an account is selected");
+            "ReShade exposes all seven presets and defaults off until an account is selected");
         Check(new[] { "PhotoSceneTile", "GameFpsTile", "RecordingTile" }.Select(name => (Border)display.FindName(name))
             .All(tile => tile.ActualWidth == 100 && tile.ActualHeight == 70),
             "display features share the complete 100 by 70 tile size including configuration strips");
@@ -496,6 +488,11 @@ internal static partial class Program
         var reShadeCapture=(CheckBox)display.FindName("ReShadeCapture");
         Check(reShadeCapture.IsChecked==true,"ReShade capture preference defaults on independently of master switch");
         reShadeCapture.IsChecked=false;await Wait(()=>!camera.ReShadeSettings.ApplyToCapture);
+        Check(reShadePresets.Items.Count==7,"ReShade exposes three original and four distinct new style presets");
+        foreach(int style in new[]{3,4,5,6}) {
+            reShadePresets.SelectedIndex=style;await Wait(()=>camera.ReShadeSettings.PresetIndex==style);
+            Check(!camera.ReShadeSettings.ApplyToCapture && !string.IsNullOrWhiteSpace(((TextBlock)display.FindName("ReShadePresetDescription")).Text),"new ReShade style preserves capture policy and shows its description "+style);
+        }
         reShadePresets.SelectedIndex=1;await Wait(()=>camera.ReShadeSettings.PresetIndex==1);
         Check(!camera.ReShadeSettings.ApplyToCapture&&reShadeCapture.IsChecked==false,"preset change preserves capture preference");
         var reShadeSharpen=(Slider)display.FindName("ReShadeSharpen");

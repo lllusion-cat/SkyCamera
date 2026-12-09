@@ -12,6 +12,7 @@
 #include <atomic>
 #include "ReShadeProtocol.h"
 #include "ReShadeRuntimeState.h"
+#include "ReShadePresetCatalog.h"
 #include "ReShadeCaptureRenderer.h"
 #include "../CameraReShadeCaptureNative.h"
 // 必须针对已发布的运行库构建，开发分支 API 不能作为可部署依赖。
@@ -39,11 +40,10 @@ capture_renderer capture;
 packet current_packet{};
 int current_preset = -1;
 std::array<reshade::api::effect_uniform_variable, 5> uniforms{};
-std::array<reshade::api::effect_technique, 5> techniques{};
+std::vector<reshade::api::effect_technique> techniques;
 constexpr const char *effect_names[] = { "LumaSharpen.fx", "Tonemap.fx", "qUINT_bloom.fx", "Curves.fx", "FilmGrain.fx" };
 constexpr const char *uniform_names[] = { "sharp_strength", "Saturation", "BLOOM_INTENSITY", "Contrast", "Intensity" };
 constexpr const char *technique_names[] = { "LumaSharpen", "Tonemap", "Bloom", "Curves", "FilmGrain" };
-constexpr const wchar_t *preset_names[] = { L"Clear.ini", L"Dream.ini", L"Cinema.ini" };
 
 struct local_guard {
     bool held = TryAcquireSRWLockExclusive(&callback_lock) != FALSE;
@@ -112,7 +112,7 @@ void init(runtime *r) {
     shared->magic = magic; shared->version = version; shared->size = sizeof(packet);
     shared->process_id = GetCurrentProcessId(); shared->created_file_time = static_cast<int64_t>(time.QuadPart);
     shared->api_version = RESHADE_API_VERSION; shared->addon_heartbeat = GetTickCount64();
-    shared->capabilities = 1; // 原生拍摄目标过滤与取景暂停协议。
+    shared->capabilities = 3; // bit0 拍摄联动；bit1 七预设与可变长度效果链。
     primary = r;
     reshade::log::message(reshade::log::level::info,"SkyCamera: Vulkan runtime bound; foreign API capture callbacks are ignored.");
     // ReShade 会保存最后预设；重启后也必须等 WPF 明确启用，不能自动重放滤镜。
@@ -165,24 +165,31 @@ void silent_notifications(runtime *) {
 bool valid(const packet &p) {
     const float values[] = { p.sharpen, p.saturation, p.bloom, p.contrast, p.film_grain };
     for (float v : values) if (!std::isfinite(v)) return false;
-    return p.preset_index >= 0 && p.preset_index < 3 && p.enabled <= 1 && static_cast<uint32_t>(p.command_type) <= 4
+    return p.preset_index >= 0 && p.preset_index < std::size(preset_names) && p.enabled <= 1 && static_cast<uint32_t>(p.command_type) <= 4
         && p.sharpen >= 0 && p.sharpen <= 2 && p.saturation >= -1 && p.saturation <= 1
         && p.bloom >= 0 && p.bloom <= 1 && p.contrast >= -.5f && p.contrast <= .5f && p.film_grain >= 0 && p.film_grain <= .1f && p.capture_policy <= 1;
 }
 uint32_t bind(runtime *r) {
     uint32_t missing = 0;
     for (size_t i = 0; i < uniforms.size(); ++i) {
-        uniforms[i] = {}; techniques[i] = {};
+        uniforms[i] = {};
         // 限定效果文件名和变量名，避免修改其他效果的同名 uniform。
         r->enumerate_uniform_variables(effect_names[i], [i](runtime *rt, reshade::api::effect_uniform_variable v) {
             char name[256]{}; rt->get_uniform_variable_name(v, name);
             if (strcmp(name, uniform_names[i]) == 0) uniforms[i] = v;
         });
-        r->enumerate_techniques(effect_names[i], [i](runtime *rt, reshade::api::effect_technique t) {
-            char name[256]{}; rt->get_technique_name(t, name);
-            if (strcmp(name, technique_names[i]) == 0) techniques[i] = t;
+        if (!uniforms[i].handle) missing |= 1u << i;
+    }
+    techniques.clear();
+    // 只绑定当前风格的技术，保持与 INI 一致的顺序；照片和录像使用同一条链。
+    auto mask=style_masks[current_preset];
+    for(size_t i=0;i<std::size(style_effects);++i) if(mask&(1u<<i)) {
+        reshade::api::effect_technique found{};
+        r->enumerate_techniques(style_effects[i].file,[&](runtime *rt,auto t) {
+            char name[256]{};rt->get_technique_name(t,name);
+            if(strcmp(name,style_effects[i].technique)==0)found=t;
         });
-        if (!uniforms[i].handle || !techniques[i].handle) missing |= 1u << i;
+        if(found.handle)techniques.push_back(found);else missing|=1u<<(5+i);
     }
     return missing;
 }
@@ -241,10 +248,13 @@ void update(runtime *r) noexcept {
                     dirty = true;
                 } else {
                     const float values[] = { p.sharpen, p.saturation, p.bloom, p.contrast, p.film_grain };
-                    r->enumerate_techniques(nullptr, [](runtime *rt, reshade::api::effect_technique t) {
+                    auto order=techniques;
+                    r->enumerate_techniques(nullptr, [&order](runtime *rt, reshade::api::effect_technique t) {
                         bool selected = std::any_of(techniques.begin(), techniques.end(), [t](auto v) { return v.handle == t.handle; });
                         rt->set_technique_state(t, selected);
+                        if(!selected)order.push_back(t);
                     });
+                    r->reorder_techniques(order.size(),order.data());
                     for (size_t i = 0; i < uniforms.size(); ++i) r->set_uniform_value_float(uniforms[i], &values[i], 1);
                     applied = p.sequence; dirty = false; result = status::applied;
                 }
