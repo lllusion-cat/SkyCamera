@@ -1,0 +1,27 @@
+name: Verify published SkyCamera
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify public downloads and previous updater installation
+        shell: pwsh
+        run: |
+          & ./tools/Set-CiDisplay.ps1 -Apply
+          & ./tools/Test-PublicRelease.ps1 -WorkRoot (Join-Path $env:RUNNER_TEMP 'release-smoke')
+      - name: Record acceptance result
+        if: always()
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'release-smoke/result.json'
+          if (Test-Path $path) { Get-Content $path | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append }
