@@ -27,6 +27,9 @@ public partial class CameraActionPage : Page
         {
             if (SkatingOptionsPopup.IsOpen && _optionsTarget != _session.CurrentTarget) SkatingOptionsPopup.IsOpen = false;
             var state = _session.ActionOptimization;
+            FpvSwitch.IsEnabled = false;
+            FpvSwitch.IsChecked = false;
+            FpvSwitch.IsActive = false;
             SkatingSwitch.IsEnabled = state.CanEdit;
             SkatingSwitch.IsChecked = state.Requested;
             SkatingSwitch.IsActive = state.Active;
@@ -64,6 +67,8 @@ public partial class CameraActionPage : Page
     }
     private void ActionVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     { if (!IsVisible && SkatingOptionsPopup != null) SkatingOptionsPopup.IsOpen = false; }
+    private void FpvChanged(object sender, RoutedEventArgs e)
+    { if (!_updating) _session.SetFpvFlight(FpvSwitch.IsChecked == true); }
     private void UprightChanged(object sender, RoutedEventArgs e)
     {
         if (!_updating) _session.SetSkatingUpright(UprightSwitch.IsChecked == true);

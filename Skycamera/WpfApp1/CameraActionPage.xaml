@@ -4,8 +4,8 @@
  xmlns:local="clr-namespace:WpfApp1"
  Background="Transparent" Foreground="{DynamicResource TextFillColorPrimaryBrush}" IsVisibleChanged="ActionVisibilityChanged">
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="28">
-   <TextBlock Text="动作优化" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,24"/>
+  <StackPanel Margin="{StaticResource CameraPageMargin}">
+   <TextBlock Text="动作优化" Style="{StaticResource CameraPageTitle}"/>
    <WrapPanel>
     <Border x:Name="SkatingTile" Style="{StaticResource FeatureTileFrameStyle}" Width="116" Height="160"
      VerticalAlignment="Top" Background="{Binding Background, ElementName=SkatingSwitch}" BorderBrush="{Binding BorderBrush, ElementName=SkatingSwitch}">
@@ -27,13 +27,25 @@
        AutomationProperties.Name="展开滑冰背手子项配置"/>
      </Grid>
     </Border>
+    <Border x:Name="FpvTile" Style="{StaticResource FeatureTileFrameStyle}" Width="116" Height="160" Margin="16,0,0,0"
+     Background="{Binding Background, ElementName=FpvSwitch}" BorderBrush="{Binding BorderBrush, ElementName=FpvSwitch}">
+     <local:FeatureStateButton x:Name="FpvSwitch" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" Checked="FpvChanged" Unchecked="FpvChanged"
+      AutomationProperties.Name="穿越机运动（暂时停用）" ToolTip="穿越机运动暂不可用。" ToolTipService.ShowOnDisabled="True">
+      <StackPanel>
+       <Border Width="68" Height="68" CornerRadius="12" Background="#303C43" Margin="0,0,0,8">
+        <Image Source="Assets/FpvFlight.png" Width="62" Height="62" Stretch="Uniform" AutomationProperties.Name="白色飞行人物图标"/>
+       </Border>
+       <TextBlock Text="穿越机运动" TextAlignment="Center"/>
+      </StackPanel>
+     </local:FeatureStateButton>
+    </Border>
    </WrapPanel>
    <Popup x:Name="SkatingOptionsPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" Closed="SkatingOptionsClosed">
-    <Border x:Name="SkatingOptionsCard" Width="380" Padding="20" CornerRadius="12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+    <Border x:Name="SkatingOptionsCard" Width="380" Padding="16" CornerRadius="8" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="SkatingOptionsKeyDown">
      <ScrollViewer x:Name="SkatingOptionsScroll" MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
-       <TextBlock Text="滑冰背手" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock Text="滑冰背手" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
        <TextBlock Text="完整背手动作，原生滑冰速度。" Margin="0,0,0,12"/>
        <TextBlock Text="开启后先在平整地面站稳约 1 秒，等待“高度已校准”。在冰面起步滑行，再点击游戏动作栏的“背手走路”。" TextWrapping="Wrap" Style="{StaticResource SecondaryText}"/>
        <TextBlock Text="保留腿部动作、滑行惯性和转向；停稳后停止踏步，重新起步继续动作，可随时主动取消。" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,8,0,16"/>

@@ -18,6 +18,12 @@ internal static partial class Program
         var account = new GameProcessIdentity(43876, 12345, "Sky", "C:/motion-workspace/Sky.exe", "");
         string root=System.IO.Path.Combine(Output,"motion-list-"+Guid.NewGuid().ToString("N"));
         camera.CreateRouteStore=t=>new(t,root);
+        camera.CreateActorRoster=()=>new(root);
+        ScenePlayerEntry Actor(int slot,string uid)=>new(slot,slot==0,1,2,3,slot){Uid=uid,
+            Target=new(account.ProcessId,native.Map,111,222,slot,slot==0,uid)};
+        var self=Actor(0,new string('1',32));var partner=Actor(1,new string('2',32));var other=Actor(2,new string('3',32));
+        ScenePlayerSnapshot Actors(params ScenePlayerEntry[] entries)=>new(){Available=true,ProcessId=account.ProcessId,MapKey=native.Map,Players=entries};
+        native.ScenePlayers=Actors(self,partner,other);
         new CameraRouteStore(account,root).Save(new(Enumerable.Range(1,24).Select(i=>new CameraRoutePoint(Guid.NewGuid(),"关键帧 "+i,native.Map,native.Pose with{X=i})).ToArray()));
         camera.Select(account);
         var navigation = (Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
@@ -101,10 +107,50 @@ internal static partial class Program
         Options("SmoothZoom");
         Check(!popup.IsOpen, "clicking the same motion dropdown closes its menu");
         ((FeatureStateButton)camera.FindName("InjectionSwitch")).IsChecked = true;
-        await Wait(() => camera.RecordingFrameRate.CanEdit);
+        await Wait(() => camera.GameFrameRate.CanEdit);
+        var follow=(FeatureStateButton)Find("FollowSwitch");
+        await Wait(()=>follow.IsEnabled);ClickFeature(follow);
+        await Wait(()=>native.Motion.Follow && follow.IsActive);
+        Check(!native.Motion.SmoothMovement && native.Motion.FollowMode==CameraFocusMode.Soft,"follow defaults to smooth translation and turning");
+        Options("Follow");
+        var picker=(ComboBox)Find("FollowActorPicker");
+        Check(picker.Items.Count==3 && native.Motion.FollowActor?.Uid==self.Uid,"follow defaults to the local actor and lists even actors hidden in the preview");
+        Check(camera.EditActor(partner.Uid,"演员",starred:true) && camera.EditActor(other.Uid,"演员"),"same-name actors can be marked independently");
+        picker.SelectedValue=partner.Uid;
+        await Wait(()=>native.Motion.FollowActor?.Uid==partner.Uid && follow.IsActive);
+        Check(camera.PlayerPanel(CameraPlayerTrackOwner.Motion).Choice.Identity==null,"selecting a follow actor leaves aim alone");
+        native.ScenePlayers=Actors(self,Actor(1,other.Uid));
+        await Wait(()=>picker.Items.Count==2 && native.Motion.FollowActor==null && !follow.IsActive);
+        Check(camera.FollowUid==partner.Uid && picker.SelectedIndex==-1 && native.Motion.Follow,"slot reuse pauses instead of switching to another actor");
+        native.ScenePlayers=Actors(self,Actor(1,other.Uid),Actor(3,partner.Uid));
+        await Wait(()=>native.Motion.FollowActor?.Slot==3 && follow.IsActive);
+        Check((string)picker.SelectedValue==partner.Uid,"returning actor is bound by UID after a slot change");
+        var relative=(System.Windows.Controls.CheckBox)Find("FollowPositionSwitch");
+        var lens=(System.Windows.Controls.CheckBox)Find("FollowLensSwitch");
+        var lockMode=(ComboBox)Find("FollowLensPicker");
+        Check(relative.IsChecked==false && lens.IsChecked==false && !lockMode.IsEnabled,"follow locks default off");
+        relative.IsChecked=true;lens.IsChecked=true;
+        await Wait(()=>native.Motion.LockLens && native.Motion.RelativePosition && native.Motion.NeedsHeading);
+        lockMode.SelectedIndex=1;relative.IsChecked=false;
+        await Wait(()=>native.Motion.LockLens && !native.Motion.NeedsHeading && native.Motion.LensMode==FollowLensMode.Absolute);
+        Check(native.Motion.FollowActor?.Uid==partner.Uid,"world lens keeps selected actor");
+        lens.IsChecked=false;
+        var softness=(Slider)Find("FollowSmoothnessSlider");
+        Check(softness.IsEnabled && softness.Value==50,"soft mode starts at balanced smoothing");
+        softness.Value=72;
+        await Wait(()=>native.Motion.FollowSmoothness==72);
+        ((ComboBox)Find("FollowModePicker")).SelectedIndex=0;
+        await Wait(()=>native.Motion.FollowMode==CameraFocusMode.Strict && softness.IsEnabled);
+        softness.Value=61;
+        await Wait(()=>native.Motion.FollowSmoothness==61);
+        ((ComboBox)Find("FollowModePicker")).SelectedIndex=1;
+        Check(softness.IsEnabled && softness.Value==61,"switching modes preserves smoothing strength");
+        await Wait(()=>native.Motion.FollowMode==CameraFocusMode.Soft);Options("Follow");
+        Check(native.Motion.Follow && follow.IsActive,"soft mode keeps follow active");
         foreach (string key in keys) ClickFeature((FeatureStateButton)Find(key + "Switch"));
         await Wait(() => native.Motion.FixedPoint && native.Motion.SmoothMovement && native.Motion.Cinematic
             && native.Motion.Breathing && native.Zoom.Enabled && !native.RecordingEnabled);
+        Check(!native.Motion.Follow && follow.IsChecked==false,"manual smooth movement releases follow ownership");
         Check(keys.All(key => ((FeatureStateButton)Find(key + "Switch")).IsChecked == true
             && ((FeatureStateButton)Find(key + "Switch")).IsActive && Contrast((FeatureStateButton)Find(key + "Switch")) >= 4.5),
             "real tile click events reach the account worker and preserve readable green active states");

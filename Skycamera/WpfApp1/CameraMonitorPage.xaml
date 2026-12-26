@@ -1,48 +1,13 @@
 <Page x:Class="WpfApp1.CameraMonitorPage"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:local="clr-namespace:WpfApp1" Background="Transparent" ScrollViewer.CanContentScroll="False">
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="28,16,28,24">
-   <TextBlock Text="机位监视窗口" FontSize="30" FontWeight="SemiBold"/>
-   <TextBlock Text="监看副机位画面，保存与切换无人机虚拟机位。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,24"/>
-   <Border Style="{StaticResource SurfaceCard}">
-    <StackPanel>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <StackPanel Margin="0,0,18,0"><TextBlock Text="副机位预览 · 实验" FontSize="20" FontWeight="SemiBold"/>
-       <TextBlock Text="从下方列表选择已保存机位，开启后单独预览该视角；列表改选会更换预览。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-      </StackPanel>
-      <ui:ToggleSwitch x:Name="SecondarySwitch" Grid.Column="1" Checked="SecondaryChanged" Unchecked="SecondaryChanged" VerticalAlignment="Center" AutomationProperties.Name="副机位预览"/>
-     </Grid>
-     <Border Background="#101216" CornerRadius="6" Margin="0,16,0,0" Height="260" ClipToBounds="True">
-      <Grid><Image x:Name="SecondaryImage" Stretch="Uniform"/><TextBlock x:Name="SecondaryPlaceholder" Text="开启注入并进入无人机，再选择一个已记录机位" Foreground="#BCC3D0" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"/></Grid>
-     </Border>
-     <TextBlock x:Name="SecondaryStatusText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,12,0,0"/>
-     <TextBlock Text="640×360 无游戏 UI · 两次取帧之间至少间隔 0.5 秒，渲染耗时增加时自动降速，优先留出游戏运行时间。位置、朝向、旋转与视野使用所选机位；景深、亮度、滤镜沿用主画面。拍照或录像期间暂停取帧。预览仍有额外渲染开销，无法保证主游戏帧率完全不变。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"/>
-    </StackPanel>
-   </Border>
-   <Border Style="{StaticResource SurfaceCard}">
-    <StackPanel>
-     <TextBlock Text="多机位" FontSize="20" FontWeight="SemiBold"/>
-     <TextBlock Text="仅无人机 · 记录位置、朝向、变焦、原生模糊与亮度，以及滤镜、比例和专业调色。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,16"/>
-     <TextBlock Text="机位名称" Margin="0,0,0,8"/>
-     <TextBox x:Name="ShotNameInput" MaxLength="40" TextChanged="ShotNameChanged" AutomationProperties.Name="机位名称"/>
-     <WrapPanel Margin="0,12,0,0">
-      <Button x:Name="ShotRecordButton" Content="记录当前机位" Click="ShotRecordClicked" Margin="0,0,10,8"/>
-      <Button x:Name="ShotRenameButton" Content="重命名" Click="ShotRenameClicked" Margin="0,0,10,8"/>
-      <Button x:Name="ShotDeleteButton" Content="删除机位" Click="ShotDeleteClicked" Margin="0,0,0,8"/>
-     </WrapPanel>
-     <TextBlock Text="已记录机位" Margin="0,10,0,8"/>
-     <ComboBox x:Name="ShotPicker" DisplayMemberPath="Label" SelectedValuePath="Id" HorizontalAlignment="Stretch" SelectionChanged="ShotSelectionChanged" AutomationProperties.Name="已记录机位"/>
-     <TextBlock x:Name="ShotDetailsText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-     <WrapPanel Margin="0,12,0,0">
-      <Button x:Name="ShotSwitchButton" Content="切换机位" Click="ShotSwitchClicked" Margin="0,0,10,8"/>
-      <Button x:Name="ShotResetButton" Content="恢复原生机位" Click="ShotResetClicked" Margin="0,0,0,8"/>
-     </WrapPanel>
-     <TextBlock x:Name="ShotStatusText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,0"/>
-     <TextBlock Text="实验功能 · 同账号、同地图内快速切换虚拟镜头位置，不移动人物。切换后可继续原生飞行；切换或恢复会关闭固定点注视，以保留所选朝向。请先关闭“锁定无人机”。退出无人机或换图会清除位置偏移。记录按游戏会话独立保存；重开工具可继续使用，重启游戏后使用新的机位列表。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"/>
-    </StackPanel>
-   </Border>
-  </StackPanel>
- </ScrollViewer>
+ Background="Transparent" ScrollViewer.CanContentScroll="False">
+ <Grid Margin="24,16,24,16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+  <TextBlock Text="机位监视窗口" Style="{StaticResource CameraPageTitle}" Margin="0,0,0,12"/>
+  <Grid Grid.Row="1" AutomationProperties.Name="多账号画面">
+   <ContentControl x:Name="MonitorDock" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+   <Button x:Name="BringBack" Click="DockAgain" Content="将独立监视窗口移回此处" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+  </Grid>
+ </Grid>
 </Page>

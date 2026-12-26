@@ -1,4 +1,4 @@
-// Native final-view basis. No allocation, rendering API calls or blocking locks.
+﻿// Native final-view basis. No allocation, rendering API calls or blocking locks.
 typedef unsigned long long U64;
 extern "C" { int _fltused=0; }
 struct State {
@@ -7,7 +7,7 @@ struct State {
     int (*counter)(U64*);
     U64 (*foreground)();
     unsigned (*windowProcess)(U64,unsigned*);
-    short (*key)(int);
+    volatile U64 command; // 时间戳低两位：0 停止、1 左转、2 右转、3 回正
     unsigned pid, initialized;
     U64 tick;
     float target, value, velocity, output;
@@ -18,13 +18,12 @@ struct State {
     volatile unsigned entries, accepted;
     U64 observedRenderer, observedCamera;
     U64 secondaryScope;
-    volatile unsigned leftKey, rightKey, levelKey, keySequence;
+    U64 reserved[2];
+    float bank;
+    unsigned appliedGeneration;
+    volatile U64 appliedTick;
 };
-static_assert(sizeof(State)==168,"rotation layout");
-static bool Held(State* s,unsigned chord,unsigned modifiers) {
-    unsigned key=chord&255;
-    return key>=8 && key<=254 && (chord>>8)==modifiers && s->key((int)key)<0;
-}
+static_assert(__builtin_offsetof(State,command)==64 && sizeof(State)==184,"rotation layout");
 static const float Pi=3.14159265358979323846f,TwoPi=6.2831853071795864769f;
 static float Wrap(float x) { if(x>Pi)x-=TwoPi;if(x< -Pi)x+=TwoPi;return x; }
 // Bounded minimax atan, matching the camera motion helper. No CRT imports.
@@ -49,7 +48,7 @@ static float Decay(float x) {
 extern "C" __declspec(dllexport) void RotateFrame(State* s,U64 camera,U64 context,U64 renderer) {
     U64 config=s->config,now=0;
     if(!(config&1) || !s->counter || !s->frequency || !s->counter(&now) || now<s->lease || now-s->lease>s->frequency*3/2) {
-        s->rejection=1;s->initialized=0;s->target=s->value=s->velocity=s->output=0;return;
+        s->rejection=1;s->initialized=0;s->target=s->value=s->velocity=s->output=s->bank=0;return;
     }
     unsigned strength=(unsigned)(config>>32);
     if(strength>100) {s->rejection=2;return;}
@@ -64,12 +63,12 @@ extern "C" __declspec(dllexport) void RotateFrame(State* s,U64 camera,U64 contex
     float dt=reset ? 0 : (float)((double)(now-s->tick)/(double)s->frequency);
     if(reset) {s->velocity=0;if(!s->initialized || !valid)s->target=s->value=0;}
     s->tick=now;s->initialized=1;
-    unsigned keySequence=s->keySequence,leftKey=s->leftKey,rightKey=s->rightKey,levelKey=s->levelKey;
-    unsigned pid=0;
-    if(!(keySequence&1) && keySequence==s->keySequence && s->foreground && s->windowProcess && s->key
-        && s->windowProcess(s->foreground(),&pid) && pid==s->pid && s->key(91)>=0 && s->key(92)>=0) {
-        unsigned modifiers=(s->key(17)<0?1u:0u)|(s->key(18)<0?2u:0u)|(s->key(16)<0?4u:0u);
-        if(Held(s,levelKey,modifiers)) {
+    U64 command=s->command,stamp=command&~3ULL;
+    unsigned action=(unsigned)(command&3),pid=0;
+    // 独立短时效：后台暂停、失焦或账号切换时不能沿用旧指令继续旋转。
+    if(!(config&8) && action && now>=stamp && now-stamp<=s->frequency/10 && s->foreground && s->windowProcess
+        && s->windowProcess(s->foreground(),&pid) && pid==s->pid) {
+        if(action==3) {
             // Home levels the displayed image, including native roll restored
             // by a saved rig or route. Clearing only our offset leaves it tilted.
             // At a vertical look direction no world horizon exists; retain the
@@ -78,7 +77,7 @@ extern "C" __declspec(dllexport) void RotateFrame(State* s,U64 camera,U64 contex
                 s->target=Wrap(-Atan2(right[1],up[1]));
         }
         else {
-            int direction=(Held(s,leftKey,modifiers)?1:0)-(Held(s,rightKey,modifiers)?1:0);
+            int direction=action==1?1:-1;
             s->target=Wrap(s->target+direction*(Pi/4)*dt);
         }
     }
@@ -90,12 +89,45 @@ extern "C" __declspec(dllexport) void RotateFrame(State* s,U64 camera,U64 contex
         s->velocity=(s->velocity-omega*temp)*decay;
         if(change<0.000008f && change> -0.000008f && s->velocity<0.00005f && s->velocity> -0.00005f) {s->value=s->target;s->velocity=0;}
     }
-    float sn=Sin(s->value),cs=Sin(Wrap(s->value+Pi/2));
+    float output=s->value;
+    if(config&4) {
+        // 只读本地动画最终模型坐标轴；不更改人物、速度或碰撞数据。
+        U64 field=s->player+0x40;
+        U64 animation=*(U64*)(field+(((unsigned)field>>9)&0x18));
+        float wanted=0;
+        if(animation>=0x10000 && animation<0x00007FFFFFFF0000ULL && *(U64*)(animation+0x53F8)==s->player
+            && *(unsigned*)(animation+0x3468)==1) {
+            float* modelRight=(float*)(animation+0x80);
+            float* modelUp=(float*)(animation+0x90);
+            float* modelForward=(float*)(animation+0xA0);
+            float r2=0,u2=0,f2=0,ru=0,uf=0,fr=0,projectR=0,projectU=0;
+            for(int i=0;i<3;i++) {
+                r2+=modelRight[i]*modelRight[i];u2+=modelUp[i]*modelUp[i];f2+=modelForward[i]*modelForward[i];
+                ru+=modelRight[i]*modelUp[i];uf+=modelUp[i]*modelForward[i];fr+=modelForward[i]*modelRight[i];
+                projectR+=modelUp[i]*right[i];projectU+=modelUp[i]*up[i];
+            }
+            if(r2>0.0001f && r2<10000 && u2>0.0001f && u2<10000 && f2>0.0001f && f2<10000
+                && ru*ru<r2*u2*.01f && uf*uf<u2*f2*.01f && fr*fr<f2*r2*.01f
+                && projectR*projectR+projectU*projectU>u2*.01f) {
+                wanted=-Atan2(projectR,projectU);
+                // 限制最大侧倾为 75 度，避免视角接近垂直时翻转。
+                if(wanted>1.308997f)wanted=1.308997f;
+                if(wanted< -1.308997f)wanted=-1.308997f;
+            }
+        }
+        // 使用独立的平滑量，避免把上帧输出再次累加到原生镜头。
+        float previous=s->bank;
+        if(reset || !(previous>=-Pi && previous<=Pi))previous=0;
+        s->bank=wanted+(previous-wanted)*Decay(dt/.12f);
+        output=Wrap(s->value+s->bank);
+        if(*(U64*)(context+0x330)+0x30!=s->player) {s->rejection=4;return;}
+    }
+    float sn=Sin(output),cs=Sin(Wrap(output+Pi/2));
     // Recheck publication after the system calls. An account/actor handoff or
     // shutdown must not let an already-entered old trampoline write a new pose.
-    if(s->config!=config || s->keySequence!=keySequence || s->context!=context || *(U64*)(context+0xA0)!=camera
+    if(s->config!=config || s->context!=context || *(U64*)(context+0xA0)!=camera
         || *(U64*)(context+0x1C0)!=renderer || *(U64*)(context+0x330)+0x30!=s->player) {s->rejection=4;return;}
     s->sequence++;
     for(int i=0;i<3;i++) {float r=right[i],u=up[i];right[i]=r*cs+u*sn;up[i]=u*cs-r*sn;}
-    s->output=s->value;s->rejection=0;s->applied++;s->sequence++;
+    s->output=output;s->rejection=0;s->applied++;s->appliedGeneration=generation;s->appliedTick=now;s->sequence++;
 }

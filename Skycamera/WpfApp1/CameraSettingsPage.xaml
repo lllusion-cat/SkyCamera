@@ -3,48 +3,50 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Background="Transparent" ScrollViewer.CanContentScroll="False">
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="28,16,28,24">
-   <TextBlock Text="设置" FontSize="30" FontWeight="SemiBold"/>
-   <TextBlock Text="应用外观、快捷键、调试日志、脚本与媒体目录及版本信息。" Style="{StaticResource SecondaryText}" Margin="0,8,0,24"/>
-   <Border x:Name="UserConfigCard" Style="{StaticResource SurfaceCard}" Padding="20"><StackPanel>
-    <TextBlock x:Name="UserConfigTitle" Text="用户配置" FontSize="18" FontWeight="SemiBold"/>
-    <TextBlock Text="自动保存滤镜、专业调色、AI修复强度、ReShade调优、帧率与运镜参数。重新启动后恢复参数；注入和功能开关仍需手动开启。外观、快捷键、媒体目录沿用各自保存设置。" Style="{StaticResource SecondaryText}" Margin="0,10,0,12"/>
-    <TextBox x:Name="ConfigPathText" IsReadOnly="True" AutomationProperties.Name="用户配置保存路径"/>
-    <WrapPanel Margin="0,8,0,0"><Button Content="打开配置目录" Click="OpenConfigClicked"/><Button Content="导出配置" Click="ExportConfigClicked" Margin="8,0,0,0"/><Button Content="导入配置" Click="ImportConfigClicked" Margin="8,0,0,0"/></WrapPanel>
-    <TextBlock Text="新版可读取旧配置；新版导出的文件不可由旧版读取。导入前请关闭所有账号的注入。人物目标、机位与轨迹不包含在此配置中，轨迹请使用 .skyroute 分享。" Style="{StaticResource SecondaryText}" Margin="0,10,0,0"/>
+  <StackPanel Margin="{StaticResource CameraPageMargin}">
+   <TextBlock Text="设置" Style="{StaticResource CameraPageTitle}"/>
+   <Border x:Name="UserConfigCard" Style="{StaticResource SurfaceCard}"><StackPanel>
+    <TextBlock x:Name="UserConfigTitle" Text="用户配置" FontSize="20" FontWeight="SemiBold"/>
+    <TextBlock Text="自动保存拍摄、画面和运镜参数。重新打开程序后，仍需手动开启各项功能。" Style="{StaticResource SecondaryText}" Margin="0,8,0,12"/>
+    <TextBox x:Name="ConfigPathText" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0" IsReadOnly="True" AutomationProperties.Name="用户配置保存路径"/>
+    <WrapPanel Margin="0,8,0,0"><Button Content="打开配置目录" Margin="0" Click="OpenConfigClicked"/><Button Content="导出配置" Click="ExportConfigClicked" Margin="8,0,0,0"/><Button Content="导入配置" Click="ImportConfigClicked" Margin="8,0,0,0"/></WrapPanel>
+    <TextBlock Text="导入前请关闭所有账号的注入。旧版无法读取新版配置，轨迹需单独导出。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
     <TextBlock x:Name="ConfigNoticeText" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
-    <TextBlock Text="恢复默认值" FontWeight="SemiBold" Margin="0,16,0,0"/>
-    <WrapPanel Margin="0,8,0,0">
+    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
+    <WrapPanel><TextBlock Text="重置范围" VerticalAlignment="Center" Margin="0,0,12,0"/>
      <ComboBox x:Name="ResetConfigArea" SelectedIndex="0" MinWidth="170" AutomationProperties.Name="恢复默认值的功能区域">
       <ComboBoxItem Content="全部用户配置参数"/><ComboBoxItem Content="相机增强"/><ComboBoxItem Content="拍摄比例与滤镜"/>
       <ComboBoxItem Content="专业调色"/><ComboBoxItem Content="AI照片修复"/><ComboBoxItem Content="构图线"/>
       <ComboBoxItem Content="画面表现"/><ComboBoxItem Content="手动运镜"/>
       <ComboBoxItem Content="HSL 色彩"/><ComboBoxItem Content="RGB 总明度曲线"/>
       <ComboBoxItem Content="红通道曲线"/><ComboBoxItem Content="绿通道曲线"/><ComboBoxItem Content="蓝通道曲线"/>
+      <ComboBoxItem Content="拍摄特效"/>
      </ComboBox>
      <Button x:Name="ResetConfigButton" Content="恢复默认值" Click="ResetConfigClicked" Margin="8,0,0,0"/>
-    </WrapPanel>
-    <TextBlock Text="各功能的默认值统一在此恢复。恢复区域默认值会关闭对应效果；单独恢复 HSL 或曲线仅重置所选参数。保留轨迹、关键帧、机位、目录和快捷键，其他账号不受影响。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
+    </WrapPanel></Border>
+    <TextBlock Text="只重置当前账号的所选参数，并关闭对应效果。单独重置 HSL 或曲线不会关闭效果。轨迹、机位和快捷键会保留。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
    </StackPanel></Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20"><Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <StackPanel><TextBlock Text="使用指引" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="选择游戏进程 → 进入原生相机取景 → 开启注入相机。" Style="{StaticResource SecondaryText}" Margin="0,8,16,0"/></StackPanel>
-    <Button Grid.Column="1" Content="重新查看指引" Click="GuideClicked" VerticalAlignment="Center"/>
-   </Grid></Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20">
+   <Border Style="{StaticResource SurfaceCard}"><StackPanel>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
-     <StackPanel VerticalAlignment="Center"><TextBlock Text="系统颜色" FontSize="18" FontWeight="SemiBold"/>
+     <StackPanel VerticalAlignment="Center"><TextBlock Text="系统颜色" FontSize="14" FontWeight="SemiBold"/>
       <TextBlock Text="跟随系统，或选择浅色、深色外观。" Style="{StaticResource SecondaryText}" Margin="0,8,12,0" TextWrapping="Wrap"/>
      </StackPanel>
      <ComboBox x:Name="ThemePicker" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="系统颜色">
       <ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/>
      </ComboBox>
     </Grid>
+    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
+    <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel><TextBlock Text="使用指引" FontSize="14" FontWeight="SemiBold"/><TextBlock Text="选择游戏进程 → 进入原生相机取景 → 开启注入相机。" Style="{StaticResource SecondaryText}" Margin="0,8,16,0"/></StackPanel>
+    <Button Grid.Column="1" Content="重新查看指引" Width="160" HorizontalContentAlignment="Center" Margin="0" Click="GuideClicked" VerticalAlignment="Center"/>
+    </Grid></Border>
+   </StackPanel>
    </Border>
-   <Border x:Name="HotkeySettingsCard" Style="{StaticResource SurfaceCard}" Padding="20">
+   <Border x:Name="HotkeySettingsCard" Style="{StaticResource SurfaceCard}">
     <StackPanel>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <TextBlock Text="自定义快捷键" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock Text="自定义快捷键" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
       <Button x:Name="ClearHotkeysButton" Grid.Column="1" Content="全部清空" Click="ClearHotkeysClicked" Margin="12,0,0,0" AutomationProperties.Name="清空全部快捷键"/>
      </Grid>
      <TextBlock Text="新增自定义绑定默认留空。可搜索相机、滤镜、画面、动作、环绕、机位及关键帧操作。点击快捷键输入框后按下单键或 Ctrl / Alt / Shift 组合键，立即保存；Esc 取消，Backspace 或右侧清除按钮取消绑定。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,12,0,0"/>
@@ -58,66 +60,66 @@
      <StackPanel x:Name="HotkeyGroups"/>
     </StackPanel>
    </Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20">
+   <Border Style="{StaticResource SurfaceCard}">
     <StackPanel>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <TextBlock Text="Debug 调试日志" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock Text="Debug 调试日志" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
       <CheckBox x:Name="DebugSwitch" Grid.Column="1" Content="启用 Debug" Checked="DebugChanged" Unchecked="DebugChanged"
        AutomationProperties.Name="启用 Debug 调试日志" Margin="16,0,0,0"/>
      </Grid>
      <TextBlock Text="记录操作、参数、账号切换、游戏读回与响应状态、异常和恢复结果。记住开关状态，下次启动从启动阶段开始记录。" Style="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
      <TextBlock Text="日志保存在程序同级 SkyCameraLog 文件夹，每次运行独立分组，单文件达到 8 MB 后分卷。日志包含本机路径和相机状态，不记录聊天、键盘输入或画面内容。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
-     <TextBox x:Name="DebugPathText" IsReadOnly="True" AutomationProperties.Name="本次运行日志路径" Margin="0,14,0,10"/>
+     <TextBox x:Name="DebugPathText" IsReadOnly="True" AutomationProperties.Name="本次运行日志路径" Margin="0,12,0,8"/>
      <Button x:Name="OpenDebugFolderButton" Content="打开日志文件夹" HorizontalAlignment="Left" Click="OpenDebugFolderClick"/>
      <TextBlock x:Name="DebugNotice" Style="{StaticResource SecondaryText}" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
     </StackPanel>
    </Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20">
+   <Border Style="{StaticResource SurfaceCard}">
     <StackPanel>
-     <Grid Margin="0,0,0,12"><TextBlock Text="媒体路径" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
-      <Button x:Name="DetectMediaButton" Content="自动识别" HorizontalAlignment="Right" Click="DetectMediaClick" AutomationProperties.Name="自动识别媒体路径"/>
+     <Grid Margin="0,0,0,12"><TextBlock Text="媒体路径" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <Button x:Name="DetectMediaButton" Margin="0" Content="自动识别" HorizontalAlignment="Right" Click="DetectMediaClick" AutomationProperties.Name="自动识别媒体路径"/>
      </Grid>
      <TextBlock Text="自动识别成功后立即保存；也可手动填写后点击保存路径。仅设置工具中的文件夹入口，不改变游戏实际保存位置。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
      <TextBlock x:Name="MediaInstallationText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
-     <TextBlock Text="照片" Margin="0,0,0,6"/>
-     <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-      <TextBox x:Name="PhotoPathText" VerticalContentAlignment="Center" TextChanged="MediaPathChanged" AutomationProperties.Name="照片保存路径"/>
+     <TextBlock Text="照片" Margin="0,0,0,4"/>
+     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+      <TextBox x:Name="PhotoPathText" Margin="0" VerticalContentAlignment="Center" TextChanged="MediaPathChanged" AutomationProperties.Name="照片保存路径"/>
       <Button x:Name="OpenPhotosButton" Grid.Column="1" Margin="8,0,0,0" Padding="0" MinWidth="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OpenMediaClick" Tag="Photos" IsEnabled="False" ToolTip="打开照片文件夹" AutomationProperties.Name="打开照片文件夹"><ui:SymbolIcon Symbol="FolderOpen24" FontSize="18"/></Button>
      </Grid>
-     <TextBlock Text="视频" Margin="0,0,0,6"/>
+     <TextBlock Text="视频" Margin="0,0,0,4"/>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-      <TextBox x:Name="VideoPathText" VerticalContentAlignment="Center" TextChanged="MediaPathChanged" AutomationProperties.Name="视频保存路径"/>
+      <TextBox x:Name="VideoPathText" Margin="0" VerticalContentAlignment="Center" TextChanged="MediaPathChanged" AutomationProperties.Name="视频保存路径"/>
       <Button x:Name="OpenVideosButton" Grid.Column="1" Margin="8,0,0,0" Padding="0" MinWidth="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OpenMediaClick" Tag="Videos" IsEnabled="False" ToolTip="打开视频文件夹" AutomationProperties.Name="打开视频文件夹"><ui:SymbolIcon Symbol="FolderOpen24" FontSize="18"/></Button>
      </Grid>
      <Button x:Name="SaveMediaButton" Content="保存路径" HorizontalAlignment="Left" Click="SaveMediaClick" AutomationProperties.Name="保存媒体路径" Margin="0,8,0,0"/>
      <TextBlock x:Name="MediaNotice" Text="请先在右上角选择游戏进程，再点击自动识别。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
     </StackPanel>
    </Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20"><StackPanel>
-    <TextBlock Text="运镜脚本导出路径" FontSize="18" FontWeight="SemiBold"/>
-    <TextBlock Text="按轨迹名称输出 .skyroute 文件，同名文件自动编号。未设置时，首次导出会选择并记住文件夹；之后更改路径请在这里保存。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,10,0,12"/>
-    <TextBox x:Name="RouteExportPathText" AutomationProperties.Name="运镜脚本导出路径"/>
-    <WrapPanel Margin="0,8,0,0"><Button x:Name="ChooseRouteExportPathButton" Content="选择文件夹" Click="ChooseRouteExportPathClicked"/><Button x:Name="SaveRouteExportPathButton" Content="保存路径" Click="SaveRouteExportPathClicked" Margin="8,0,0,0"/></WrapPanel>
+   <Border Style="{StaticResource SurfaceCard}"><StackPanel>
+    <TextBlock Text="运镜脚本导出路径" FontSize="20" FontWeight="SemiBold"/>
+    <TextBlock Text="按轨迹名称输出 .skyroute 文件，同名文件自动编号。未设置时，首次导出会选择并记住文件夹；之后更改路径请在这里保存。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+    <TextBox x:Name="RouteExportPathText" Margin="0" AutomationProperties.Name="运镜脚本导出路径"/>
+    <WrapPanel Margin="0,8,0,0"><Button x:Name="ChooseRouteExportPathButton" Margin="0" Content="选择文件夹" Click="ChooseRouteExportPathClicked"/><Button x:Name="SaveRouteExportPathButton" Content="保存路径" Click="SaveRouteExportPathClicked" Margin="8,0,0,0"/></WrapPanel>
     <TextBlock x:Name="RouteExportPathNotice" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
    </StackPanel></Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20">
+   <Border Style="{StaticResource SurfaceCard}">
     <StackPanel>
      <Grid Margin="0,0,0,20"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <TextBlock Text="版本更新" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock Text="版本更新" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
       <Button x:Name="UpdateInfoButton" Grid.Column="1" Content="更新信息" Click="UpdateInfoClick" Margin="12,0,0,0" AutomationProperties.Name="查看更新信息"/>
      </Grid>
      <Button x:Name="InstallLocalUpdateButton" Content="安装本地更新包" HorizontalAlignment="Left" Click="InstallLocalUpdateClicked" Margin="0,0,0,8"/>
      <TextBlock Text="在线增量更新" FontWeight="SemiBold" Margin="0,12,0,8"/>
-     <WrapPanel><Button x:Name="CheckOnlineUpdateButton" Content="检查更新" Click="CheckOnlineUpdateClicked"/><Button x:Name="DownloadOnlineUpdateButton" Content="下载并安装" Click="DownloadOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/><Button x:Name="CancelOnlineUpdateButton" Content="取消" Click="CancelOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/></WrapPanel>
+     <WrapPanel><Button x:Name="CheckOnlineUpdateButton" Margin="0" Content="检查更新" Click="CheckOnlineUpdateClicked"/><Button x:Name="DownloadOnlineUpdateButton" Content="下载并安装" Click="DownloadOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/><Button x:Name="CancelOnlineUpdateButton" Content="取消" Click="CancelOnlineUpdateClicked" IsEnabled="False" Margin="8,0,0,0"/></WrapPanel>
      <ProgressBar x:Name="OnlineUpdateProgress" Height="5" Margin="0,12,0,8" Minimum="0" Maximum="100" Visibility="Collapsed"/>
      <TextBlock x:Name="UpdateInstallNotice" Text="检查与下载时会在后台自动比较线路速度，择优下载，失败时自动切换。仅下载变化文件，校验后由独立更新器安全退出、安装并重启，保留最近三次版本与用户配置。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite"/>
-     <StackPanel Orientation="Horizontal" Margin="0,0,0,16"><Image Source="Assets/SkyCamera.png" Width="48" Height="48" Margin="0,0,14,0"/>
-      <StackPanel VerticalAlignment="Center"><TextBlock Text="关于 SkyCamera" FontSize="18" FontWeight="SemiBold"/><TextBlock x:Name="VersionText" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"/></StackPanel>
+     <StackPanel Orientation="Horizontal" Margin="0,0,0,16"><Image Source="Assets/SkyCamera.png" Width="48" Height="48" Margin="0,0,12,0"/>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="关于 SkyCamera" FontSize="20" FontWeight="SemiBold"/><TextBlock x:Name="VersionText" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"/></StackPanel>
      </StackPanel>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Text="作者" Style="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBlock x:Name="AuthorText" Grid.Column="1"/>
-      <TextBlock Text="抖音账号" Grid.Row="1" Style="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBlock x:Name="DouyinText" Grid.Row="1" Grid.Column="1"/>
+      <TextBlock Text="作者" Style="{StaticResource SecondaryText}" Margin="0,0,0,8"/><TextBlock x:Name="AuthorText" Grid.Column="1"/>
+      <TextBlock Text="抖音账号" Grid.Row="1" Style="{StaticResource SecondaryText}" Margin="0,0,0,8"/><TextBlock x:Name="DouyinText" Grid.Row="1" Grid.Column="1"/>
       <TextBlock Text="使用框架" Grid.Row="2" Style="{StaticResource SecondaryText}"/><TextBlock x:Name="FrameworkText" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"/>
      </Grid>
     </StackPanel>

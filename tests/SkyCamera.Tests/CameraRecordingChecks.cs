@@ -7,6 +7,8 @@ internal static class CameraRecordingChecks
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int Invoke(long context, long recorder, int value);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate double InvokeRender(long window, double rate);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate float InvokeBitrate(long platform, int fps, float pixels);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int InvokeDuration(long context, long recorder, float elapsed);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate float InvokeProgress(long context, long recorder);
     [DllImport("kernel32.dll")] private static extern IntPtr VirtualAlloc(IntPtr at, nuint size, uint type, uint protection);
     [DllImport("kernel32.dll")] private static extern bool VirtualFree(IntPtr at, nuint size, uint type);
     [DllImport("kernel32.dll")] private static extern bool VirtualProtect(IntPtr at, nuint size, uint protection, out uint old);
@@ -58,6 +60,14 @@ internal static class CameraRecordingChecks
             Rebind(native,module+CameraRecordingHookCode.BitrateSite+CameraRecordingHookCode.BitrateOriginal.Length,code+3160);
             Put(code+3180,Convert.FromHexString("89C8C3"));
             Rebind(native,module+CameraRecordingHookCode.ResultSite+CameraRecordingHookCode.ResultOriginal.Length,code+3180);
+            I(data+132,BitConverter.SingleToInt32Bits(600f));
+            Rebind(native,module+0x39BF918,data+132);
+            Put(code+3200,Convert.FromHexString("0F93C00FB6C0C3"));
+            Put(code+3220,Convert.FromHexString("C5F828C2C3"));
+            Put(code+3240,Convert.FromHexString("C5F828C1C3"));
+            Rebind(native,module+CameraRecordingHookCode.DurationSite+8,code+3200);
+            Rebind(native,module+CameraRecordingHookCode.ProgressSite+8,code+3220);
+            Rebind(native,module+CameraRecordingHookCode.SavingSite+8,code+3240);
             Put(code,native);
             byte[] Caller(long entry)
             {
@@ -80,6 +90,12 @@ internal static class CameraRecordingChecks
             var resultCaller=new List<byte>(Convert.FromHexString("534883EC2089D34489C049BB"));
             resultCaller.AddRange(BitConverter.GetBytes(code+CameraRecordingNativeCode.Result));
             resultCaller.AddRange(Convert.FromHexString("41FFD34883C4205BC3")); Put(caller+3072,resultCaller.ToArray());
+            byte[] durationCaller=Caller(code+CameraRecordingNativeCode.Duration);
+            // 第三个 Win64 参数位于 XMM2，原生比较点使用 XMM0。
+            var durationShim=new List<byte>(Convert.FromHexString("C5F810C2")); durationShim.AddRange(durationCaller);
+            Put(caller+3328,durationShim.ToArray());
+            Put(caller+3456,Caller(code+CameraRecordingNativeCode.Progress));
+            Put(caller+3584,Caller(code+CameraRecordingNativeCode.Saving));
             if(!VirtualProtect((IntPtr)code,4096,0x20,out _) || !VirtualProtect((IntPtr)caller,4096,0x20,out _)) throw new Exception("protect");
             var fps=Marshal.GetDelegateForFunctionPointer<Invoke>((IntPtr)caller);
             var limit=Marshal.GetDelegateForFunctionPointer<Invoke>((IntPtr)(caller+512));
@@ -88,10 +104,14 @@ internal static class CameraRecordingChecks
             var render=Marshal.GetDelegateForFunctionPointer<InvokeRender>((IntPtr)(caller+2048));
             var bitrate=Marshal.GetDelegateForFunctionPointer<InvokeBitrate>((IntPtr)(caller+2560));
             var result=Marshal.GetDelegateForFunctionPointer<Invoke>((IntPtr)(caller+3072));
+            var duration=Marshal.GetDelegateForFunctionPointer<InvokeDuration>((IntPtr)(caller+3328));
+            var progress=Marshal.GetDelegateForFunctionPointer<InvokeProgress>((IntPtr)(caller+3456));
+            var saving=Marshal.GetDelegateForFunctionPointer<InvokeProgress>((IntPtr)(caller+3584));
             void Reset(int selected=120,int cap=120)
             {
                 I(data,selected); I(data+4,100); Q(data+32,0); I(data+40,0); I(data+44,0);
                 I(window+0x4B4,cap); I(recorder+0x94,30); I(recorder+0x98,120);
+                I(data+116,0); I(data+120,0);
             }
             check(CameraRecordingRates.Values.SequenceEqual(new[]{30,60,90,120,144,165,240}) && CameraRecordingRates.Default==120,
                 "recording accepts 30, 60, 90, 120, 144, 165, 240 FPS with default 120");
@@ -207,6 +227,35 @@ internal static class CameraRecordingChecks
             I(window+0x4B4,144);
             check(render(window,143.85)==143.85 && stop(context,recorder,0)==-2 && R(window+0x4B4)==144,
                 "native policy changes during recording remain owned by the game");
+            check(CameraRecordingDurations.Hours.SequenceEqual(new[]{1,2,3,6,12}),"exactly five recording duration choices");
+            foreach(int hours in CameraRecordingDurations.Hours)
+            {
+                int seconds=CameraRecordingDurations.Seconds(hours);
+                Reset(); I(data+116,seconds); fps(context,recorder,120); limit(context,recorder,0);
+                check(R(data+120)==seconds && duration(context,recorder,seconds-1)==0 && duration(context,recorder,seconds)==1,
+                    $"native stop comparison allows recording until {hours} hours and stops at boundary");
+                check(progress(context,recorder)==seconds && saving(context,recorder)==seconds,
+                    $"recording and saving progress use the same {hours}-hour limit");
+                I(data+116,3600); I(data,0);
+                check(progress(context,recorder)==seconds && duration(context,recorder,seconds-1)==0,
+                    "changing duration and disabling optimization preserve the current clip");
+                check(progress(context+8,recorder)==600 && duration(context,recorder+8,700)==1,
+                    "foreign context and recorder retain native recording limits");
+                stop(context,recorder,0);
+                check(progress(context,recorder)==600,"stopping releases extended duration ownership");
+            }
+            Reset(); fps(context,recorder,120); limit(context,recorder,0); I(data+116,43200);
+            check(progress(context,recorder)==600 && duration(context,recorder,600)==1,
+                "enabling extension mid-recording waits until next clip");
+            stop(context,recorder,0);
+            foreach(int invalid in new[]{0,4,5,24,int.MaxValue})
+            {
+                bool rejected=false;try{CameraRecordingDurations.Seconds(invalid);}catch(InvalidDataException){rejected=true;}
+                check(rejected,"unsupported recording duration rejected: "+invalid);
+                Reset(); I(data+116,invalid); fps(context,recorder,120); limit(context,recorder,0);
+                check(progress(context,recorder)==600,"corrupt duration mailbox falls back to native limit");
+                stop(context,recorder,0);
+            }
         }
         finally { foreach(var p in blocks) VirtualFree(p,0,0x8000); }
     }

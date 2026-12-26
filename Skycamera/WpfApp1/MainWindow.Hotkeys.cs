@@ -75,7 +75,7 @@ public partial class MainWindow
     {
         var actions=new List<CameraHotkeyAction>();
         bool CanUse(FrameworkElement page,UIElement control)
-            => IsEnabled&&control.IsEnabled&&(page is not CameraMonitorPage||AllowExperimentalMonitor);
+            => IsEnabled&&control.IsEnabled;
         void Button(Page page,string control,string group,string label)
         {
             var button=(Button)page.FindName(control);
@@ -130,13 +130,13 @@ public partial class MainWindow
             ("RouteDuplicateButton","复制关键帧"),("RouteDeleteButton","删除关键帧"),("RouteUndoButton","撤销"),("RouteRedoButton","重做"),("RoutePlayButton","从第一帧试播"),
             ("RoutePauseButton","暂停 / 继续"),("RouteStopButton","停止并恢复操控"),
             ("RouteRecordButton","记录当前关键帧")})Button(_motion,pair.Item1,route,pair.Item2);
-        foreach(var pair in new[]{("InjectionSwitch","注入相机"),("WideAngleSwitch","超广角"),("DroneDetachSwitch","锁定无人机"),("DronePoseSwitch","无人机姿势修复"),
+        foreach(var pair in new[]{("InjectionSwitch","注入相机"),("WideAngleSwitch","超广角"),("DroneDetachSwitch","锁定无人机"),("DronePoseSwitch","无人机姿势修复"),("IconHideSwitch","图标隐藏修复"),
             ("RotationSwitch","镜头旋转"),("RotationSmoothSwitch","平滑旋转")})Toggle(_camera,pair.Item1,camera,pair.Item2);
         Slider(_camera,"RotationStrengthSlider",camera,"平滑旋转强度",1);
         actions.Add(new("Rotation.Left",camera,"向左旋转（按住）",()=>false,new(33,0),true));
         actions.Add(new("Rotation.Right",camera,"向右旋转（按住）",()=>false,new(34,0),true));
         actions.Add(new("Rotation.Level",camera,"镜头回正",()=>false,new(36,0),true));
-        foreach(var pair in new[]{("OrbitSwitch","定距环绕"),("PlayersSwitch","人物追踪"),("FocusSwitch","固定点注视"),("MovementSwitch","平滑移动"),
+        foreach(var pair in new[]{("OrbitSwitch","定距环绕"),("PlayersSwitch","人物追踪"),("FocusSwitch","固定点注视"),("FollowSwitch","跟随拍摄"),("MovementSwitch","平滑移动"),
             ("CinematicSwitch","电影转向模式"),("BreathingSwitch","呼吸感晃动"),("SmoothZoomSwitch","鼠标平滑变焦")})Toggle(_motion,pair.Item1,motion,pair.Item2);
         Toggle(_motion,"FocusHighlightSwitch",detail,"目标点高亮");Toggle(_motion,"FocusSeeThroughSwitch",detail,"标记透视");
         Button(_motion,"FocusRetargetButton",detail,"重新定点");
@@ -145,8 +145,15 @@ public partial class MainWindow
             ("CinematicRateSlider","转向跟随速率",1.0),("BreathStrengthSlider","呼吸晃动强度",1.0),
             ("BreathRateSlider","呼吸节奏",1.0),("SmoothZoomStrengthSlider","变焦平滑强度",1.0),
             ("SmoothZoomRateSlider","变焦跟随速率",1.0)})Slider(_motion,pair.Item1,detail,pair.Item2,pair.Item3);
-        Choice(_motion,"FocusModePicker",detail,"固定点注视模式");Choice(_display,"RecordingFpsPicker","画面表现","录像输出帧率");
-        Toggle(_display,"RecordingSwitch","画面表现","内录优化");
+        Toggle(_motion,"FollowPositionSwitch",detail,"人机朝向相对锁定");
+        Toggle(_motion,"FollowLensSwitch",detail,"镜头参数锁定");
+        Choice(_motion,"FollowLensPicker",detail,"镜头参数锁定方式");
+        Choice(_motion,"FollowActorPicker",detail,"跟随演员");
+        Slider(_motion,"FollowSmoothnessSlider",detail,"跟随平滑度",1.0);
+        Choice(_motion,"FollowModePicker",detail,"跟随拍摄方式");
+        Choice(_motion,"FocusModePicker",detail,"固定点注视模式");
+        Toggle(_display,"RecordingDurationSwitch","画面表现","录制时间延长");
+        Choice(_display,"RecordingDurationPicker","画面表现","单段录像最长时长");
         var players=(CameraPlayerTrackingPanel)_motion.FindName("MotionPlayersPanel");
         Choice(players,"PlayerPicker",detail,"追踪人物");Choice(players,"FollowPicker",detail,"人物追踪模式");
         var fetch=(Button)players.FindName("FetchButton");
@@ -169,10 +176,10 @@ public partial class MainWindow
             Slider(_filters,pair.Item1,"专业调色",pair.Item2,pair.Item3);
         foreach(var pair in new[]{("IsoPicker","ISO"),("ShutterPicker","快门"),("MeteringPicker","测光模式")})
             Choice(_filters,pair.Item1,"专业调色",pair.Item2);
-        foreach(var pair in new[]{("PhotoSceneSwitch","ReShade画质调优"),("GameFpsSwitch","游戏帧率"),("ReShadeCapture","ReShade拍照 / 录像中生效"),
+        foreach(var pair in new[]{("PhotoSceneSwitch","ReShade画质调优"),("GameFpsSwitch","帧率优化"),("ReShadeCapture","ReShade拍照 / 录像中生效"),
             ("SubjectRenderButton","启用幕布"),("SubjectLock","锁定幕布选中人物")})
             Toggle(_display,pair.Item1,"画面表现",pair.Item2);
-        foreach(var pair in new[]{("GameFpsPicker","游戏目标帧率"),("ReShadePresetPicker","ReShade预设"),("SubjectColorPicker","幕布颜色"),("SubjectOutlinePicker","人物描边")})
+        foreach(var pair in new[]{("GameFpsPicker","游戏与录像目标帧率"),("ReShadePresetPicker","ReShade预设"),("SubjectColorPicker","幕布颜色"),("SubjectOutlinePicker","人物描边")})
             Choice(_display,pair.Item1,"画面表现",pair.Item2);
         foreach(var pair in new[]{("ReShadeSharpen","ReShade锐化",.05),("ReShadeSaturation","ReShade饱和度",.05),
             ("ReShadeBloom","ReShade辉光",.05),("ReShadeContrast","ReShade对比度",.01),("ReShadeGrain","ReShade胶片颗粒",.005)})
@@ -188,9 +195,6 @@ public partial class MainWindow
             ("RouteZoomSlider","关键帧变焦",.01),("RouteBlurSlider","关键帧模糊",.01),("RouteBrightnessSlider","关键帧亮度",.01),("RouteTargetDistance","关键帧定点距离",.1)})
             Slider(_motion,pair.Item1,route,pair.Item2,pair.Item3);
         Button(_motion,"RouteTargetButton",route,"重新记录关键帧注视点");
-        foreach(var pair in new[]{("ShotRecordButton","记录机位"),("ShotRenameButton","重命名机位"),("ShotDeleteButton","删除机位"),("ShotSwitchButton","切换机位"),("ShotResetButton","机位监视复位")})
-            Button(_monitor,pair.Item1,"机位监视",pair.Item2);
-        Choice(_monitor,"ShotPicker","机位监视","监视机位");
         return actions.ToArray();
     }
 }

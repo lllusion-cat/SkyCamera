@@ -1,0 +1,16 @@
+<UserControl x:Class="WpfApp1.CameraMonitorTile" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+ <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="7" Padding="4" Margin="4">
+  <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+   <Grid Margin="0,0,0,4">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.2*" MaxWidth="154"/></Grid.ColumnDefinitions>
+    <ui:TextBox x:Name="Alias" MaxLength="28" Padding="6,3" MinWidth="0" MinHeight="29" FontSize="13" Margin="0,0,5,0" ToolTip="修改机位名称，自动保存"/>
+    <ComboBox Grid.Column="1" x:Name="Sources" Padding="6,3" MinWidth="0" MinHeight="29" FontSize="13" HorizontalAlignment="Stretch" AutomationProperties.Name="选择游戏窗口">
+     <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" MaxWidth="340"/></DataTemplate></ComboBox.ItemTemplate>
+    </ComboBox>
+   </Grid>
+   <Border x:Name="Screen" Grid.Row="1" Background="#131820" CornerRadius="4" Cursor="Hand" Focusable="True" MouseLeftButtonDown="OpenSource" KeyDown="KeyActivate">
+    <TextBlock x:Name="Hint" Foreground="#BEC9D8" FontSize="13" Margin="5" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </Border>
+  </Grid>
+ </Border>
+</UserControl>

@@ -102,6 +102,7 @@ internal sealed partial record CameraRoute(CameraRoutePoint[] Points, CameraRout
 internal sealed class CameraRouteStore
 {
     private readonly string _path;
+    internal string StoryPath => Path.ChangeExtension(_path,"story.json");
     private sealed record Document(int Version,string ImageVersion,CameraRoute Route=null,CameraRouteLibrary Library=null);
     internal CameraRouteStore(GameProcessIdentity target,string root=null)
     {

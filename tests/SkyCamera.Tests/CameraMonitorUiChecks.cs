@@ -19,8 +19,29 @@ internal static partial class Program
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
         var camera=(await VisiblePage<CameraPage>(window));
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
-        window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
+        navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
         var page=(await VisiblePage<CameraMonitorPage>(window));
+        Check(page.FindName("SavedTab")==null && page.FindName("LiveTab")==null && page.FindName("SavedShots")==null && page.Wall.IsVisible,
+            "monitor opens directly on the multi-account wall");
+        void CheckAlignment()
+        {
+            var fill=page.Wall.FillButton;
+            var pop=page.Wall.PopOut;
+            var a=fill.TranslatePoint(new Point(),page.Wall);
+            var b=pop.TranslatePoint(new Point(),page.Wall);
+            Check(fill.ActualHeight>0 && Math.Abs(a.Y-b.Y)<1 && Math.Abs(fill.ActualHeight-pop.ActualHeight)<1 && Math.Abs(b.X-a.X-fill.ActualWidth-8)<1,
+                "monitor actions share a baseline, height and eight-pixel gap");
+        }
+        CheckAlignment();
+        page.Wall.PopOut.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        await Task.Delay(120);
+        Check(Window.GetWindow(page.Wall)!=window && page.Wall.IsVisible,"wall detaches into an independent live window");
+        CheckAlignment();
+        navigation.Navigate(typeof(CameraMotionPage)); await Task.Delay(100);
+        Check(page.Wall.IsVisible,"detached wall remains visible during camera editing");
+        navigation.Navigate(typeof(CameraMonitorPage)); await Task.Delay(110);
+        page.Wall.PopOut.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(120);
+        Check(Window.GetWindow(page.Wall)==window && page.Wall.IsVisible,"closing detached wall restores the same controls");
         Check(page.FindName("MonitorSwitch") == null && page.FindName("MonitorHost") == null,
             "monitor page removes the main-view capture controls and native host");
         var first=new GameProcessIdentity(12345,123,"Sky","C:/monitor/Sky.exe","");
@@ -37,11 +58,11 @@ internal static partial class Program
         camera.Select(first);Check(ReferenceEquals(camera.Monitor.Controller,captured)&&!captured.Disposed,"switching back retains the account capture session");
         navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);
         Check(!captured.Disposed,"page navigation does not stop GPU capture");
-        window.AllowExperimentalMonitor=true;navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
-        Check(ReferenceEquals(page,(await VisiblePage<CameraMonitorPage>(window))),"monitor tab reuses its existing page and multi-shot controls");
+        navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(100);
+        Check(ReferenceEquals(page,(await VisiblePage<CameraMonitorPage>(window))),"monitor tab reuses its existing page and multi-account wall");
         ThemeSettings.Set(ThemeChoice.Light);Render(window,"monitor-light");
         ThemeSettings.Set(ThemeChoice.Dark);Render(window,"monitor-dark");
-        window.Width=window.MinWidth;window.Height=window.MinHeight;await Task.Delay(100);Render(window,"monitor-small-dark");
+        window.Width=window.MinWidth;window.Height=window.MinHeight;await Task.Delay(100);CheckAlignment();Render(window,"monitor-small-dark");
         captured.FailDispose=true;
         await camera.SetMonitorEnabledAsync(false);
         Check(camera.Monitor.Enabled&&camera.Monitor.Controller==captured&&!captured.Disposed&&camera.Monitor.Notice.Contains("失败"),"failed monitor stop preserves native ownership and allows retry");

@@ -6,7 +6,7 @@ using InfiniteEnergy.Camera;
 namespace WpfApp1;
 public partial class CameraPage
 {
-    private sealed record RouteOperation(int Kind,string Name,CameraRoute Route,float Distance,CameraRoutePoint? Point=null);
+    private sealed record RouteOperation(int Kind,string Name,CameraRoute Route,float Distance,CameraRoutePoint? Point=null,CameraRouteScript? Script=null,StoryRequest? Story=null);
     internal Func<GameProcessIdentity,CameraRouteStore> CreateRouteStore=target=>new(target);
     internal readonly record struct RouteState(CameraRoute Route,Guid? Selected,string Name,bool CanEdit,bool CanCapture,
         bool CanPlay,bool Busy,CameraRouteProgress Progress,string Notice);
@@ -89,7 +89,7 @@ public partial class CameraPage
     internal RouteState Routes
     {
         get{
-            var w=_workspace;bool edit=w!=null&&!_stopping&&!w.Stopping&&!w.ShotBusy&&!w.RouteBusy&&!w.RouteProgress.Active&&!OrbitOccupies(w)&&w.RouteLoadError.Length==0;
+            var w=_workspace;bool edit=w!=null&&!_stopping&&!w.Stopping&&!w.RouteBusy&&!w.RouteProgress.Active&&!OrbitOccupies(w)&&w.RouteLoadError.Length==0;
             bool capture=edit&&CanUseDrone&&w!.InDrone&&!w.DroneDetachRequested&&w.Controller is ICameraRouteController and ICameraRigController;
             return new(w?.Route??CameraRoute.Empty,w?.SelectedRoute,w?.RouteName??"关键帧 1",edit,capture,capture&&w!.Route.Points.Length>=2,
                 w?.RouteBusy==true,w?.RouteProgress??new(),w==null?"请先选择游戏进程。":w.RouteLoadError.Length>0?w.RouteLoadError:w.RouteNotice);
@@ -142,13 +142,6 @@ public partial class CameraPage
             if(w.Route.Points.FirstOrDefault(p=>p.Id==id) is {} selected)w.RouteName=selected.Name;
         }catch(Exception ex){w.RouteNotice="未修改路线："+ex.Message;}Refresh();
     }
-    internal void UseShotForRoute()
-    {
-        if(!Routes.CanEdit||_workspace==null)return;var w=_workspace;
-        try{var shot=w.Shots.FirstOrDefault(p=>p.Id==w.SelectedShot);if(shot==null)throw new InvalidOperationException("请先在多机位列表选择机位");
-            var p=new CameraRoutePoint(Guid.NewGuid(),shot.Name,shot.Map,shot.Pose);SaveRoute(w,w.Route with{Points=w.Route.Points.Append(p).ToArray()},p.Id,"从机位添加关键帧");w.RouteName=p.Name;
-        }catch(Exception ex){w.RouteNotice="未添加机位："+ex.Message;}Refresh();
-    }
     internal void SetRouteSegment(string duration,string hold,CameraRoutePath path,CameraRouteEase ease,CameraRouteAim aim)
     {
         if(_workspace==null||!Routes.CanEdit)return;
@@ -156,14 +149,15 @@ public partial class CameraPage
             _workspace.RouteNotice="请输入有效数字：段时长 0.2～600 秒，停留 0～120 秒。";Refresh();return;}
         EditRoutePoint(p=>p with{Duration=seconds,Hold=pause,Path=path,Ease=ease,Aim=aim});
     }
-    internal void QueueRoute(int kind,float distance=0)
+    internal void QueueRoute(int kind,float distance=0)=>QueueRoute(kind,distance,null,null);
+    private void QueueRoute(int kind,float distance,CameraRoute? storyRoute, StoryRequest? story)
     {
-        var w=_workspace;if(w==null||w.RouteBusy||w.ShotBusy||_stopping||w.Stopping)return;
+        var w=_workspace;if(w==null||w.RouteBusy||_stopping||w.Stopping)return;
         if(kind is <1 or >7)return;
         if((kind<=3||kind==7)&&!Routes.CanCapture)return;
         if(kind is >=4 and <=6&&(!w.RouteProgress.Active||!w.Injected))return;
         try{
-            var playback=w.Route;
+            var playback=storyRoute??w.Route;
             string name=kind==1?CameraShot.ValidName(w.RouteName):"";
             if(kind==1&&w.Route.Points.Length>=CameraRoute.MaximumPoints)throw new InvalidOperationException("最多记录 24 个关键帧");
             if(kind==3){
@@ -176,7 +170,7 @@ public partial class CameraPage
             w.RouteBusy=true;w.RouteStarting=kind==3;w.RouteNotice="正在等待无人机帧确认…";
             if(kind is 3 or 7){w.Motion=w.Motion with{FixedPoint=false};w.Focus=CameraFocusStatus.Off;
                 if(w.Players.Owner==CameraPlayerTrackOwner.Motion){w.Players.Enable(CameraPlayerTrackOwner.Motion,false);PublishPlayerRequest(w);}}
-            Interlocked.Exchange(ref w.PendingRoute,new(kind,name,playback,float.IsFinite(distance)&&distance is >=.1f and <=200?distance:w.Motion.FocusDistance,point));
+            Interlocked.Exchange(ref w.PendingRoute,new(kind,name,playback,float.IsFinite(distance)&&distance is >=.1f and <=200?distance:w.Motion.FocusDistance,point,Story:story));
         }catch(Exception ex){w.RouteNotice=ex.Message;}Refresh();
     }
     private async Task ExecuteRouteAsync(Workspace w,RouteOperation op,CameraStatus status,CancellationToken token)
@@ -186,6 +180,25 @@ public partial class CameraPage
             if(w.Controller is not ICameraRouteController controller||w.Controller is not ICameraRigController rig)throw new InvalidOperationException("当前控制器不支持巡航");
             if(op.Kind!=6&&(!status.Injected||!status.DroneAvailable||!status.InDrone||w.DroneDetachRequested))throw new InvalidOperationException("已离开无人机或启用机位锁定，巡航已取消");
             CameraRigCapture? capture=op.Kind<=2?rig.CaptureRig(token):null;
+            if(op.Story is {} request){
+                var current=rig.CaptureRig(token);
+                await Dispatcher.InvokeAsync(()=>{
+                    token.ThrowIfCancellationRequested(); RequireStory(w,request,current.Map);
+                    if(op.Kind==9)SaveStory(w,request.Board.Replace(request.Board.Current.Record(request.Time,current)));
+                });
+                if(op.Kind==9)return;
+            }
+            if(op.Kind==8){
+                var placed=op.Script!.Place(rig.CaptureRig(token));
+                await Dispatcher.InvokeAsync(()=>{
+                    token.ThrowIfCancellationRequested();
+                    if(_workspace!=w){w.RouteNotice="已切换账号，取消导入相对轨迹。";return;}
+                    w.RouteBusy=false;
+                    if(!Routes.CanCapture)throw new InvalidOperationException("当前机位不可用，请重新导入。");
+                    ImportRouteScript(w.Target,placed);
+                });
+                return;
+            }
             if(op.Kind==3){
                 // The UI can queue playback between this worker's update and
                 // its operation read. Apply the rotation suspension before
@@ -210,7 +223,7 @@ public partial class CameraPage
                 w.RouteProgress=progress;
             });
         }catch(OperationCanceledException){throw;}
-        catch(Exception ex){SkyCameraDebug.Exception("route.failed",ex,w.Target);await Dispatcher.InvokeAsync(()=>w.RouteNotice="巡航操作未完成："+ex.Message);}
+        catch(Exception ex){SkyCameraDebug.Exception("route.failed",ex,w.Target);await Dispatcher.InvokeAsync(()=>w.RouteNotice=(op.Kind==8?"未导入相对轨迹：":"巡航操作未完成：")+ex.Message);}
         finally{await Dispatcher.InvokeAsync(()=>{w.RouteBusy=w.RouteStarting=false;Refresh();});}
     }
     private async Task PollRouteAsync(Workspace w)

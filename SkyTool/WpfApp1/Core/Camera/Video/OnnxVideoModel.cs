@@ -38,7 +38,8 @@ internal sealed class OnnxVideoModel : IDisposable
         if (gpu)
         {
             _profilePrefix = Path.Combine(Path.GetTempPath(), "SkyCamera-rife-" + Guid.NewGuid().ToString("N"));
-            options.EnableProfiling = true; options.ProfileOutputPathPrefix = _profilePrefix;
+            // EnableProfiling 会立即把当时的前缀传给原生 ORT，必须先设置路径。
+            options.ProfileOutputPathPrefix = _profilePrefix; options.EnableProfiling = true;
             options.AppendExecutionProvider_DML(_options.DeviceId);
         }
         return new(_path, options);

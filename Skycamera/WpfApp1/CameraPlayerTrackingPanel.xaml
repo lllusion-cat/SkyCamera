@@ -7,7 +7,7 @@
   </DockPanel>
   <ComboBox x:Name="PlayerPicker" DisplayMemberPath="Display"
    SelectionChanged="PlayerChanged" AutomationProperties.Name="选择追踪人物"/>
-  <TextBlock Text="名单自动同步；请在“演员列表”中管理昵称与显示设置。" Style="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+  <TextBlock Text="名单自动同步；请在“演员列表”中管理昵称与显示设置。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
   <TextBlock x:Name="HeightText" Margin="0,8,0,2"/>
   <Slider x:Name="HeightSlider" Minimum="0" Maximum="4.05" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05"
    ValueChanged="HeightChanged" AutomationProperties.Name="从脚部向上的注视高度"/>
@@ -18,6 +18,6 @@
    Checked="TrackChanged" Unchecked="TrackChanged" AutomationProperties.Name="启用人物追踪"/>
   <TextBlock x:Name="NoticeText" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
   <TextBlock x:Name="HelpText" Text="使用演员列表自动同步的人物与昵称。仅用滑杆调整注视高度，0 为脚部基准，可微调以适应体型。"
-   Style="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+   Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
  </StackPanel>
 </UserControl>

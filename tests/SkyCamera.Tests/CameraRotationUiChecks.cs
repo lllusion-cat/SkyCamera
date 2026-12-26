@@ -25,6 +25,10 @@ internal static partial class Program
         enabled.IsChecked=true;await Wait(()=>first.Rotation.Enabled);
         Check(smooth.IsEnabled && !strength.IsEnabled && !first.Rotation.Smooth,"default enabled rotation uses immediate control");
         smooth.IsChecked=true;strength.Value=87;await Wait(()=>first.Rotation.Smooth && first.Rotation.Strength==87);
+        await Wait(()=>enabled.IsActive && smooth.IsActive);
+        first.SuppressFeatureConfirmation=true;await Wait(()=>!enabled.IsActive && !smooth.IsActive);
+        Check(enabled.IsChecked==true && smooth.IsChecked==true,"rotation waits for actual confirmation even with both switches requested");
+        first.SuppressFeatureConfirmation=false;await Wait(()=>enabled.IsActive && smooth.IsActive);
         Check(strength.IsEnabled && ((TextBlock)page.FindName("RotationStrengthText")).Text=="87%","smooth rotation publishes its normalized strength on the account worker");
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");
         navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);navigation.Navigate(typeof(CameraPage));await Task.Delay(100);

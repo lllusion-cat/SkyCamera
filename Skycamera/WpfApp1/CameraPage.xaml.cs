@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,16 +24,20 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal string ActivationError = "";
         internal bool RestorationFailed;
         internal bool Running, Injected, InCamera, Stopping;
-        internal volatile bool DroneRequested, DroneDetachRequested, DronePoseRequested, WideAngleRequested, RecordingRequested, GameFpsRequested;
+        internal volatile bool DroneRequested, DroneDetachRequested, DronePoseRequested, IconHideRequested, WideAngleRequested, GameFpsRequested;
         internal volatile bool SkatingRequested, SkatingHeadingRequested, SkatingUprightRequested;
         internal bool SkatingActive, SkatingHeadingActive, SkatingUprightActive;
         internal string SkatingNotice = "动作优化已关闭。";
-        internal volatile int RecordingFps = CameraRecordingRates.Default;
+        internal volatile bool RecordingDurationRequested;
+        internal volatile int RecordingHours = CameraRecordingDurations.DefaultHours;
         internal volatile int GameFps = CameraRecordingRates.Default;
         internal volatile CameraAspect AspectRequested;
         internal volatile CameraFilter FilterRequested;
         internal CameraAspect LastAspect = CameraAspect.Square;
         internal CameraFilter LastFilter = CameraFilter.OldMovie;
+        internal CameraFilter LastEffect = CameraFilter.Impact;
+        internal bool FpvRequested;
+        internal readonly HistogramSession Histogram = new(target);
         internal CameraGuides LastGuides = CameraGuides.Thirds;
         internal volatile int FilterStrength = CameraFilters.DefaultStrength;
         internal volatile CameraProfessional Professional = CameraProfessional.Default;
@@ -43,6 +47,8 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal volatile CameraRotation Rotation = CameraRotation.Default;
         internal readonly CameraPlayerTrackingSession Players = new();
         internal CameraActorRoster Actors = new();
+        internal string? FollowUid;
+        internal volatile ScenePlayerEntry? FollowActor;
         internal volatile CameraSubjectRequest SubjectRequest = new();
         internal string[] SubjectIdentities=Array.Empty<string>();
         internal bool SubjectLocked,SubjectActive;
@@ -66,7 +72,12 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal volatile CameraRouteTarget? FocusDraft;
         internal CameraRouteTarget? FocusDraftOrigin;
         internal string SpatialNotice="进入无人机取景后显示实时机位。";
+        internal volatile int FlightPercent=100;
         internal bool InDrone;
+        internal StoryStore? StoryStore;
+        internal string StoryError="";
+        internal StoryBoard Board=StoryBoard.Create();
+        internal readonly List<StoryBoard> StoryUndo=[],StoryRedo=[];
         internal CameraFocusStatus Focus;
         internal CameraFeatureStatus Features;
         internal CameraDroneOwnership DroneOwnership;
@@ -76,12 +87,6 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal CancellationTokenSource? Cancellation;
         internal Task Pending = Task.CompletedTask;
         internal readonly SemaphoreSlim CleanupGate = new(1, 1);
-        internal CameraShotStore? ShotStore;
-        internal CameraShot[] Shots = Array.Empty<CameraShot>();
-        internal Guid? SelectedShot;
-        internal string ShotName = "机位 1", ShotNotice = "仅无人机取景中可记录与切换。", ShotLoadError = "";
-        internal bool ShotBusy;
-        internal ShotOperation? PendingShot;
         internal CameraRouteStore? RouteStore;
         internal CameraUserPreferences ConfigBaseline = new();
         internal CameraRouteLibrary RouteLibrary=CameraRouteLibrary.Create();
@@ -104,11 +109,6 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         internal ICameraMonitor? MonitorController;
         internal Task MonitorPending = Task.CompletedTask;
         internal string MonitorNotice = "监视未开启。";
-        internal volatile CameraShot? SecondaryShot;
-        internal ICameraSecondaryPreview? SecondaryController;
-        internal System.Windows.Media.Imaging.BitmapSource? SecondaryImage;
-        internal bool SecondaryFailed;
-        internal string SecondaryNotice = "实验副机位预览未开启。";
     }
     private readonly Dictionary<(int, long, string), Workspace> _workspaces = new();
     private Workspace? _workspace;
@@ -123,6 +123,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     internal event Action<GameProcessIdentity>? HiddenDroneEnabled;
     internal bool DroneAvailable => _workspace?.DroneOwnership == CameraDroneOwnership.Owned
         || _workspace?.DroneRequested == true && _workspace.Features.Drone;
+    internal bool FollowApplied=>_workspace?.Features.Follow==true;
     internal bool CanUseDrone => GameFrameRate.CanEdit && DroneAvailable;
     internal bool HiddenDroneRequested => _workspace?.DroneRequested == true;
     internal bool InjectionActive => _workspace?.Running == true && _workspace.Injected && !_workspace.Stopping;
@@ -137,11 +138,22 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     }
     internal readonly record struct FrameRateState(bool CanEdit, bool Enabled, int Target, string Status);
     internal FrameRateState GameFrameRate => new(
-        !_stopping && _workspace?.Running == true && _workspace.Injected && !_workspace.Stopping && !_workspace.ShotBusy && !_workspace.RouteBusy,
+        !_stopping && _workspace?.Running == true && _workspace.Injected && !_workspace.Stopping && !_workspace.RouteBusy,
         _workspace?.GameFpsRequested == true, _workspace?.GameFps ?? CameraRecordingRates.Default,
         _workspace?.Status ?? "请先在右上角选择游戏进程，再到“相机增强”开启注入相机。");
-    internal FrameRateState RecordingFrameRate => new(GameFrameRate.CanEdit,
-        _workspace?.RecordingRequested == true, _workspace?.RecordingFps ?? CameraRecordingRates.Default, GameFrameRate.Status);
+    internal readonly record struct RecordingDurationState(bool CanEdit, bool Enabled, int Hours);
+    internal RecordingDurationState RecordingDuration => new(GameFrameRate.CanEdit && _workspace?.GameFpsRequested == true,
+        _workspace?.RecordingDurationRequested == true, _workspace?.RecordingHours ?? CameraRecordingDurations.DefaultHours);
+    internal void SetRecordingDurationEnabled(bool enabled)
+    {
+        if (!RecordingDuration.CanEdit) return;
+        _workspace!.RecordingDurationRequested = enabled; Refresh();
+    }
+    internal void SetRecordingDurationHours(int hours)
+    {
+        if (!RecordingDuration.CanEdit || !CameraRecordingDurations.Hours.Contains(hours)) return;
+        _workspace!.RecordingHours = hours; Refresh();
+    }
     internal readonly record struct FilterState(bool CanEdit, CameraFilter Filter, int Strength, string Status);
     internal FilterState PhotoFilter => new(GameFrameRate.CanEdit, _workspace?.FilterRequested ?? CameraFilter.None,
         _workspace?.FilterStrength ?? CameraFilters.DefaultStrength, GameFrameRate.Status);
@@ -177,13 +189,32 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     internal void SetMotion(CameraMotion settings)
     {
         if (!MotionControls.CanEdit) return;
+        if(settings.Follow && !_workspace!.Motion.Follow){
+            if(!CanUseDrone)return;
+            settings=settings with{SmoothMovement=false};
+        }else if(settings.SmoothMovement)settings=settings with{Follow=false};
         if (!CanUseDrone && settings.FixedPoint && !_workspace!.Motion.FixedPoint) return;
+        if(settings.Follow && settings.LockLens){
+            if(settings.FixedPoint && !_workspace!.Motion.FixedPoint)settings=settings with{LockLens=false};
+            else {
+                settings=settings with{FixedPoint=false};
+                _workspace!.Players.Enable(_workspace.Players.Owner,false);
+                PublishPlayerRequest(_workspace);
+            }
+        }
         _workspace!.Motion = CameraMotion.Validate(settings);
         _workspace.RouteTargetDistance=settings.FocusDistance;
         if(!settings.FixedPoint){_workspace.FocusPoint=null;_workspace.FocusDraft=null;_workspace.FocusDraftOrigin=null;}
         if(settings.FixedPoint){_workspace.Players.Enable(_workspace.Players.Owner,false);PublishPlayerRequest(_workspace);}
         Refresh();
     }
+    private void FlightChanged(object sender,System.Windows.RoutedPropertyChangedEventArgs<double> e)
+    {
+        if(_updating||_workspace==null||_stopping||_workspace.Stopping)return;
+        _workspace.FlightPercent=(int)Math.Round(e.NewValue);
+        FlightText.Text=_workspace.FlightPercent+"%";ObservePreferences();
+    }
+    private void ResetFlight(object sender,System.Windows.RoutedEventArgs e)=>FlightSlider.Value=100;
     internal CameraRotation Rotation => _workspace?.Rotation ?? CameraRotation.Default;
     internal void SetRotation(CameraRotation settings)
     {
@@ -263,7 +294,8 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     }
     internal void SetPhotoFilter(CameraFilter filter)
     {
-        if (!GameFrameRate.CanEdit || !Enum.IsDefined(filter)) return;
+        if (!GameFrameRate.CanEdit || !Enum.IsDefined(filter) || _workspace!.Professional.Enabled && !CameraFilters.IsSpecial(filter)) return;
+        if (CameraFilters.IsSpecial(filter)) { SetShootingEffect(filter); return; }
         _workspace!.FilterRequested = filter;
         if (filter != CameraFilter.None) _workspace.LastFilter = filter;
         Refresh();
@@ -318,9 +350,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
                 _workspace.ImageRepair.PropertyChanged += (_, e) => {
                     if (e.PropertyName is nameof(ImageRepairViewModel.Strength) or nameof(ImageRepairViewModel.TileSize) or nameof(ImageRepairViewModel.Overlap)) ObservePreferences();
                 };
-                try { _workspace.ShotStore = CreateShotStore(target); _workspace.Shots = _workspace.ShotStore.Load(); }
-                catch (Exception ex) { _workspace.ShotLoadError = "机位文件读取失败，原文件已保留：" + ex.Message; }
-                try{_workspace.RouteStore=CreateRouteStore(target);_workspace.RouteLibrary=_workspace.RouteStore.LoadLibrary();LoadTrackSelection(_workspace);}
+                try{_workspace.RouteStore=CreateRouteStore(target);_workspace.RouteLibrary=_workspace.RouteStore.LoadLibrary();LoadTrackSelection(_workspace);LoadStory(_workspace);}
                 catch(Exception ex){_workspace.RouteLoadError="路线文件读取失败，原文件已保留："+ex.Message;}
             }
         }
@@ -336,12 +366,16 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         {
             InjectionSwitch.IsChecked = _workspace?.Running == true || _workspace?.Controller != null;
             InjectionSwitch.IsEnabled = !_stopping && _workspace != null && !_workspace.Stopping;
+            FlightSlider.IsEnabled=FlightReset.IsEnabled=_workspace is {Stopping:false}&&!_stopping;
+            FlightSlider.Value=_workspace?.FlightPercent??100;FlightText.Text=FlightSlider.Value+"%";
             WideAngleSwitch.IsChecked = _workspace?.WideAngleRequested == true;
             WideAngleSwitch.IsEnabled = GameFrameRate.CanEdit;
             DroneDetachSwitch.IsChecked = _workspace?.DroneDetachRequested == true;
             DroneDetachSwitch.IsEnabled = CanUseDrone && !RouteActive;
             DronePoseSwitch.IsChecked = _workspace?.DronePoseRequested == true;
             DronePoseSwitch.IsEnabled = CanUseDrone;
+            IconHideSwitch.IsChecked = _workspace?.IconHideRequested == true;
+            IconHideSwitch.IsEnabled = GameFrameRate.CanEdit;
             RotationSwitch.IsChecked=Rotation.Enabled;RotationSwitch.IsEnabled=GameFrameRate.CanEdit;
             RotationSmoothSwitch.IsChecked=Rotation.Smooth;RotationSmoothSwitch.IsEnabled=GameFrameRate.CanEdit && Rotation.Enabled;
             RotationStrengthSlider.Value=Rotation.Strength;
@@ -354,6 +388,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
             WideAngleSwitch.IsActive = applied.WideAngle && _workspace?.WideAngleRequested == true;
             DroneDetachSwitch.IsActive = applied.DroneLocked;
             DronePoseSwitch.IsActive = applied.DronePoseRepair;
+            IconHideSwitch.IsActive = applied.IconHideRepair && _workspace?.IconHideRequested == true;
             RotationSwitch.IsActive = applied.Rotation && Rotation.Enabled;
             RotationSmoothSwitch.IsActive = applied.RotationSmooth && Rotation.Enabled && Rotation.Smooth;
             StatusText.Text = _workspace?.Status ?? "请先在右上角选择游戏进程。";
@@ -386,18 +421,6 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         _workspace!.GameFps = target;
         Refresh();
     }
-    internal void SetRecordingEnabled(bool enabled)
-    {
-        if (!RecordingFrameRate.CanEdit) return;
-        _workspace!.RecordingRequested = enabled;
-        Refresh();
-    }
-    internal void SetRecordingFrameRate(int target)
-    {
-        if (!RecordingFrameRate.CanEdit || !CameraRecordingRates.Values.Contains(target)) return;
-        _workspace!.RecordingFps = target;
-        Refresh();
-    }
     internal CameraAspect PhotoAspect => _workspace?.AspectRequested ?? CameraAspect.Native;
     internal void SetPhotoAspect(CameraAspect aspect)
     {
@@ -419,6 +442,11 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
     {
         if (_updating || !DronePoseSwitch.IsEnabled || _workspace == null) return;
         _workspace.DronePoseRequested = DronePoseSwitch.IsChecked == true;
+    }
+    private void IconHideChanged(object sender, RoutedEventArgs e)
+    {
+        if (_updating || !IconHideSwitch.IsEnabled || _workspace == null) return;
+        _workspace.IconHideRequested = IconHideSwitch.IsChecked == true;
     }
     private void WideAngleChanged(object sender, RoutedEventArgs e)
     {
@@ -460,15 +488,14 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
                         Subject = new { workspace.SubjectRequest.Enabled, workspace.SubjectRequest.Color, workspace.SubjectRequest.Outline,
                             SelectedCount = workspace.SubjectRequest.SelectedPlayers.Length, workspace.SubjectActive, workspace.SubjectNotice },
                         Drone = workspace.DroneRequested, DroneLocked = workspace.DroneDetachRequested,
-                        Recording = workspace.RecordingRequested, RecordingFps = workspace.RecordingFps,
+                        ExtendRecording = workspace.RecordingDurationRequested, RecordingHours = workspace.RecordingHours,
                         GameFpsEnabled = workspace.GameFpsRequested, GameFps = workspace.GameFps }, native.ReadDiagnostics,
                         value => { if (SkyCameraDebug.Enabled) SkyCameraDebug.Record("game.native-diagnostic", new { workspace.Target, Value = value }); })
                     : null;
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
-                    var operation = Interlocked.Exchange(ref workspace.PendingShot, null);
-                    var status = UpdateController(workspace, operation?.Look ?? CurrentLook(workspace));
+                    var status = UpdateController(workspace, CurrentLook(workspace));
                     await Dispatcher.InvokeAsync(() =>
                     {
                         workspace.Injected = status.Injected; workspace.InCamera = status.InCamera;
@@ -495,14 +522,29 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
                         }
                         workspace.Status = status.Message; ObserveWorkspace(workspace); Refresh();
                     });
-                    if (operation != null) await ExecuteShotAsync(workspace, operation, status, token);
                     var routeOperation=Interlocked.Exchange(ref workspace.PendingRoute,null);
                     if(routeOperation!=null)await ExecuteRouteAsync(workspace,routeOperation,status,token);
                     await PollRouteAsync(workspace);
                     await PollPlayersAsync(workspace,token);
                     await PollOrbitAsync(workspace,token);
-                    await PollSecondaryAsync(workspace, status);
-                    await Task.Delay(100, token);
+                    // 同一账号工作线程在两次完整刷新之间只更新旋转输入，不并发访问控制器。
+                    if(workspace.Rotation.Enabled && workspace.Controller is ICameraRotationController rotationInput)
+                    {
+                        for(int poll=0;poll<5;poll++)
+                        {
+                            await Task.Delay(20,token);
+                            if(!workspace.Rotation.Enabled)break;
+                            if(poll==4)break;
+                            try { rotationInput.PollRotationInput(); }
+                            catch(Exception ex) when(ex is not OperationCanceledException)
+                            {
+                                // 停止本轮短轮询，交给下一次完整刷新检查归属和控制状态。
+                                SkyCameraDebug.Exception("camera.rotation-input",ex,workspace.Target);
+                                break;
+                            }
+                        }
+                    }
+                    else await Task.Delay(100, token);
                 }
             }, token);
         }
@@ -516,8 +558,7 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         }
         finally
         {
-            await Dispatcher.InvokeAsync(()=>{workspace.Players.Clear();workspace.Actors.ClearPresence();ClearSubject(workspace,"注入已关闭；重新获取并锁定人物后可使用。");PublishPlayerRequest(workspace);workspace.PlayerListRequested=false;workspace.SpatialPose=null;workspace.FocusPoint=null;});
-            Interlocked.Exchange(ref workspace.PendingShot, null); workspace.ShotBusy = false;
+            await Dispatcher.InvokeAsync(()=>{workspace.Players.Clear();workspace.Actors.ClearPresence();workspace.FollowActor=null;workspace.FollowUid=null;ClearSubject(workspace,"注入已关闭；重新获取并锁定人物后可使用。");PublishPlayerRequest(workspace);workspace.PlayerListRequested=false;workspace.SpatialPose=null;workspace.FocusPoint=null;});
             Interlocked.Exchange(ref workspace.PendingRoute,null);workspace.RouteBusy=workspace.RouteStarting=false;
             Interlocked.Exchange(ref workspace.PendingOrbit,0);workspace.OrbitBusy=false;workspace.OrbitProgress=new();
             workspace.Injected = workspace.InCamera = false; workspace.Features = default;
@@ -551,20 +592,17 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         await workspace.CleanupGate.WaitAsync();
         try
         {
-            if (workspace.Controller != null || workspace.Lease != null || workspace.SecondaryController != null)
+            if (workspace.Controller != null || workspace.Lease != null)
                 SkyCameraDebug.Record("camera.restore-started", workspace.Target);
-            // Restore the screenshot pass before restoring any shared camera
-            // producer or releasing this account's original UI-thread lease.
-            if (workspace.SecondaryController != null) await Task.Run(workspace.SecondaryController.Dispose);
-            workspace.SecondaryController = null; workspace.SecondaryShot = null; workspace.SecondaryImage = null;
-            workspace.SecondaryFailed = false; workspace.SecondaryNotice = "实验副机位预览未开启。";
             if (workspace.Controller != null) await Task.Run(workspace.Controller.Dispose);
             workspace.Controller = null;
             workspace.SkatingRequested = workspace.SkatingActive = workspace.SkatingHeadingRequested = workspace.SkatingHeadingActive = workspace.SkatingUprightRequested = workspace.SkatingUprightActive = false;
             workspace.SkatingNotice = "动作优化已关闭。";
-            workspace.DronePoseRequested = workspace.DroneRequested = workspace.DroneDetachRequested = workspace.WideAngleRequested = workspace.RecordingRequested = workspace.GameFpsRequested = false;
+            workspace.IconHideRequested = workspace.DronePoseRequested = workspace.DroneRequested = workspace.DroneDetachRequested = workspace.WideAngleRequested = workspace.GameFpsRequested = false;
+            workspace.RecordingDurationRequested = false;
             workspace.AspectRequested = CameraAspect.Native;
             workspace.FilterRequested = CameraFilter.None;
+            workspace.FpvRequested = false;
             workspace.Professional = CameraProfessional.Default;
             workspace.Quality = CameraPhotoQuality.Default;
             workspace.Zoom = CameraZoom.Default;
@@ -595,13 +633,14 @@ public partial class CameraPage : Page, Sky.Camera.Contracts.IShutdownParticipan
         {
             try { await workspace.ReShadeDeployment; }
             catch (Exception ex) { SkyCameraDebug.Exception("reshade.deploy-failed", ex, workspace.Target); }
+            await workspace.Histogram.StopAsync();
             await workspace.ImageRepair.StopAsync();
             if (workspace.ReShade != null) { await workspace.ReShade.DisposeAsync(); workspace.ReShade = null; }
             await StopWorkspaceAsync(workspace);
             try{await workspace.MonitorPending;await ReleaseMonitorAsync(workspace);}
             catch(Exception ex){workspace.MonitorNotice="监视释放失败，请再次关闭重试："+ex.Message;}
         }
-        bool stopped = _workspaces.Values.All(w => w.Controller == null && w.Lease == null && w.MonitorController==null && w.SecondaryController==null);
+        bool stopped = _workspaces.Values.All(w => w.Controller == null && w.Lease == null && w.MonitorController==null);
         if (!stopped) _stopping = false;
         Refresh(); return stopped;
     }

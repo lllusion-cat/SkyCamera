@@ -15,8 +15,8 @@ internal static class CameraUpdateInfoChecks
         check(!store.HasSeen(futureVersion),"a future release retains its own first-launch update notice");
         store.MarkSeen(futureVersion);
         check(store.HasSeen(futureVersion) && store.HasSeen(AppInformation.Version),"viewing another release preserves earlier read markers");
-        check(CameraUpdateInfo.Changelog.Contains("v"+AppInformation.Version) && CameraUpdateInfo.Changelog.Contains("平滑过渡锁定朝向")
-            && CameraUpdateInfo.Changelog.Contains("拍摄联动") && CameraUpdateInfo.Changelog.Contains("滑冰背手禁止倾斜")
+        check(CameraUpdateInfo.Changelog.Contains("v"+AppInformation.Version) && CameraUpdateInfo.Changelog.Contains("移除摄影棚")
+            && CameraUpdateInfo.Changelog.Contains("v0.9.33.0") && CameraUpdateInfo.Changelog.Contains("v0.9.32.0")
             && CameraUpdateInfo.Changelog.Split('\n').Count(line=>line.StartsWith("## "))==3,
             "bundled update text identifies the actual release and retains only its three latest update entries");
         File.WriteAllText(file,"invalid json");

@@ -13,7 +13,7 @@ internal static partial class Program
         var account=new GameProcessIdentity(28654,6451,"Sky","C:/route-tracks/Sky.exe","");var other=account with{ProcessId=28655};
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
         var camera=(await VisiblePage<CameraPage>(window));var native=new FakeCamera{InCamera=true,InDrone=true};var lease=new FakeLease();
-        camera.CreateController=_=>native;camera.AcquireLease=_=>lease;camera.CreateRouteStore=t=>new(t,root);camera.CreateShotStore=t=>new(t,Path.Combine(root,"shots"));camera.Select(account);
+        camera.CreateController=_=>native;camera.AcquireLease=_=>lease;camera.CreateRouteStore=t=>new(t,root);camera.Select(account);
         ((Wpf.Ui.Controls.NavigationView)window.FindName("Navigation")).Navigate(typeof(CameraMotionPage));await Task.Delay(100);
         var page=(await VisiblePage<CameraMotionPage>(window));var picker=(ComboBox)page.FindName("RouteTrackPicker");var trackName=(TextBox)page.FindName("RouteTrackNameInput");
         void Click(string name)=>((Button)page.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -55,7 +55,7 @@ internal static partial class Program
         ((ScrollViewer)page.FindName("RouteLibraryScroll")).ScrollToTop();await Task.Delay(100);Render(window,"route-tracks-light");
         ThemeSettings.Set(ThemeChoice.Dark);window.Width=window.MinWidth;window.Height=window.MinHeight;await Task.Delay(100);Render(window,"route-tracks-small-dark");
         window.Close();await Wait(()=>!window.IsVisible);Check(native.Disposed&&lease.Disposed,"track editor closes after restoring the owning camera and lease");
-        var reload=new CameraPage{CreateRouteStore=t=>new(t,root),CreateShotStore=t=>new(t,Path.Combine(root,"shots"))};reload.Select(account);
+        var reload=new CameraPage{CreateRouteStore=t=>new(t,root)};reload.Select(account);
         Check(reload.RouteTracks.Items.Length==3&&reload.RouteTracks.Selected==clone&&reload.Routes.Route.Points.SequenceEqual(copied.Points)&&reload.Routes.Route.Target==copied.Target&&reload.Routes.Selected==cloneSelected&&!reload.Routes.Progress.Active,"reopening restores named tracks, current selection, target and roll without starting playback");
         ThemeSettings.Set(ThemeChoice.Light);
     }

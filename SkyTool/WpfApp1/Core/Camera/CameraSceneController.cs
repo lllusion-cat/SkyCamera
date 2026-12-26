@@ -188,7 +188,7 @@ internal sealed partial class CameraSceneController(ActivityMemory memory, strin
         // Turning the marker off must take effect even if grading is debounced
         // or retained at its cache limit. The focus allocation stays account-local.
         memory.Write(State + CameraSceneLayout.FocusShared, BitConverter.GetBytes(focusShared));
-        if ((filterStrength > 0 || professional.PhotoAdjustments || quality.Enabled) && _programs.Count(p => IsPhoto(p.Value)) < 4)
+        if ((filterStrength > 0 || professional.PhotoAdjustments || professional.HasEffect || quality.Enabled) && _programs.Count(p => IsPhoto(p.Value)) < 4)
             throw new InvalidDataException("原生照片合成着色器尚未就绪，滤镜暂缓");
         if (context != _context || player != _player || memory.Pointer(context + 0x1C0) != _renderer || memory.Pointer(_renderer + 0x1840) != _backend)
             throw new InvalidDataException("渲染对象已切换，请关闭注入后重试");
@@ -227,7 +227,7 @@ internal sealed partial class CameraSceneController(ActivityMemory memory, strin
         long pool = memory.Pointer(_backend + 0xF48);
         try
         {
-            var configs = _programs.Where(p => !IsMovie(p.Value) && (!IsPhoto(p.Value) || filterStrength > 0 || professional.PhotoAdjustments || quality.Enabled || subjectSelection!=0))
+            var configs = _programs.Where(p => !IsMovie(p.Value) && (!IsPhoto(p.Value) || filterStrength > 0 || professional.PhotoAdjustments || professional.HasEffect || quality.Enabled || subjectSelection!=0))
                 .Select(p => EnsureConfig(p.Key, p.Value, memory.Pointer(pool + p.Key * 0x1A8L + 0x88), IsPhoto(p.Value) ? photoSize.Width : w, IsPhoto(p.Value) ? photoSize.Height : h,
                     aspect, filterStrength, filter, IsPhoto(p.Value) ? professional.ForPhoto : professional, quality)).ToArray();
             long set = EnsureSet(configs, quality: quality), markedSet = 0;

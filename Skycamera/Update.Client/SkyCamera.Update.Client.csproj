@@ -3,5 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Update.Contracts/SkyCamera.Update.Contracts.csproj"/>
     <PackageReference Include="GeneralUpdate.Core" Version="10.5.0"/>
+    <!-- GeneralUpdate brings SignalR 10.0.1; pin the patched client graph (GHSA-334f-vvp4-7g6p). -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13"/>
   </ItemGroup>
 </Project>

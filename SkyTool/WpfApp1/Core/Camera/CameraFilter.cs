@@ -3,7 +3,8 @@ using System.Numerics;
 
 namespace InfiniteEnergy.Camera;
 
-internal enum CameraFilter { None, OldMovie, Macaron, SilentFilm, Island, Blackcurrant, Sweet, Cinematic, Sketch, Watercolor, InkWash, UkiyoE, Clear }
+// Append new values: saved preferences and shot files persist the numeric IDs.
+internal enum CameraFilter { None, OldMovie, Macaron, SilentFilm, Island, Blackcurrant, Sweet, Cinematic, Sketch, Watercolor, InkWash, UkiyoE, Clear, Impact, FishEye, Cartoon }
 internal static class CameraFilters
 {
     internal const int DefaultStrength = 65;
@@ -14,6 +15,8 @@ internal static class CameraFilters
         CameraFilter.Sweet => "糖水片", CameraFilter.Cinematic => "电影氛围", CameraFilter.Clear => "高清通透",
         CameraFilter.Sketch => "素描滤镜", CameraFilter.Watercolor => "水彩滤镜",
         CameraFilter.InkWash => "水墨滤镜", CameraFilter.UkiyoE => "浮世绘滤镜",
+        CameraFilter.Impact => "冲击感效果", CameraFilter.FishEye => "鱼眼效果",
+        CameraFilter.Cartoon => "简笔卡通画",
         _ => throw new ArgumentOutOfRangeException(nameof(filter))
     };
     internal static string Description(CameraFilter filter) => filter switch
@@ -31,14 +34,18 @@ internal static class CameraFilters
         CameraFilter.Watercolor => "柔和晕染、淡彩色块与纸面颗粒。",
         CameraFilter.InkWash => "黑白墨色、浓淡晕染与宣纸纹理。",
         CameraFilter.UkiyoE => "平涂套色、深色勾线与暖色版画纸纹。",
+        CameraFilter.Impact => "保留中心主体，向画面边缘逐渐加入径向拖影，营造速度与冲击感。强度越高，拖影越明显。",
+        CameraFilter.FishEye => "中心放大、边缘弯曲的鱼眼镜头效果；强度控制变形幅度，保持满幅画面。游戏 UI 不参与变形。",
+        CameraFilter.Cartoon => "柔和色块、分层明暗与细轮廓线，减弱立体光影，呈现清爽的卡通插画感。建议从 80% 开始调整。",
         _ => throw new ArgumentOutOfRangeException(nameof(filter))
     };
     internal sealed record Style(float Saturation, float Contrast, float Exposure, Vector3 Gain,
         Vector3 Lift, Vector3 Shadows, Vector3 Highlights, float Vignette = 0, float Grain = 0,
         float HighlightShoulder = 0);
     internal static bool IsArt(CameraFilter filter) => filter is CameraFilter.Sketch or CameraFilter.Watercolor
-        or CameraFilter.InkWash or CameraFilter.UkiyoE;
-    internal static bool IsSpatial(CameraFilter filter) => IsArt(filter) || filter == CameraFilter.Clear;
+        or CameraFilter.InkWash or CameraFilter.UkiyoE or CameraFilter.Cartoon;
+    internal static bool IsSpecial(CameraFilter filter) => filter is CameraFilter.Impact or CameraFilter.FishEye;
+    internal static bool IsSpatial(CameraFilter filter) => IsArt(filter) || filter == CameraFilter.Clear || IsSpecial(filter);
     // All grades operate on the same linear scene samples before native tonemapping.
     // OldMovie keeps its original arithmetic in CameraSceneShader.
     internal static Style Look(CameraFilter filter) => filter switch

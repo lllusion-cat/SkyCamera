@@ -1,0 +1,16 @@
+<UserControl x:Class="WpfApp1.CameraMonitorWall" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel LastChildFill="False" Margin="0,0,0,12">
+   <Button x:Name="PopOut" DockPanel.Dock="Right" Content="独立窗口" Margin="0"/>
+   <Button x:Name="FillButton" DockPanel.Dock="Right" Content="按顺序填入" Click="Fill" Margin="0,0,8,0" ToolTip="按启动顺序将未分配的游戏填入空位，不改变已设置的机位"/>
+   <ComboBox x:Name="LayoutChoice" Width="145" VerticalAlignment="Center" MinHeight="36" SelectionChanged="ChooseLayout" AutomationProperties.Name="监视布局">
+    <ComboBoxItem Content="并列　 2 × 1"/><ComboBoxItem Content="四宫格 2 × 2"/>
+    <ComboBoxItem Content="六宫格 3 × 2"/><ComboBoxItem Content="九宫格 3 × 3"/>
+   </ComboBox>
+   <TextBlock x:Name="Counter" VerticalAlignment="Center" Margin="12,0,0,0"/>
+  </DockPanel>
+  <UniformGrid Grid.Row="1" x:Name="Tiles" Margin="-4"/>
+  <TextBlock Grid.Row="2" x:Name="Status" Margin="0,10,0,0" TextWrapping="Wrap" Style="{StaticResource SecondaryText}"/>
+ </Grid>
+</UserControl>

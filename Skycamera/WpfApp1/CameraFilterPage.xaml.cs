@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,6 +10,7 @@ public partial class CameraFilterPage : Page
 {
     private readonly CameraPage _session;
     private bool _updating = true;
+    internal static readonly CameraFilter[] FilterChoices = Enum.GetValues<CameraFilter>().Where(f => !CameraFilters.IsSpecial(f)).ToArray();
     private string _selectedOptions = "Aspect";
     private GameProcessIdentity? _optionsTarget;
     private ImageRepairViewModel? _repairModel;
@@ -33,14 +34,16 @@ public partial class CameraFilterPage : Page
             var state = _session.PhotoFilter;
             if (FilterOptionsPopup.IsOpen && _optionsTarget != _session.CurrentTarget) FilterOptionsPopup.IsOpen = false;
             UpdateButton(AspectSwitch, state.CanEdit, _session.PhotoAspect != CameraAspect.Native);
-            UpdateButton(FilterSwitch, state.CanEdit, state.Filter != CameraFilter.None);
+            UpdateButton(FilterSwitch, state.CanEdit && !_session.Professional.Enabled, state.Filter != CameraFilter.None);
+            FilterSwitch.ToolTip = _session.Professional.Enabled ? "专业功能已启用，拍摄滤镜暂不可用；关闭专业功能后恢复原选择。" : "启用拍摄滤镜";
+            RefreshEffectsAndHistogram(state.CanEdit);
             UpdateButton(GuidesSwitch, state.CanEdit, _session.Professional.Guides != CameraGuides.None);
             GuidesPicker.IsEnabled = state.CanEdit;
             AspectPicker.IsEnabled = state.CanEdit;
             AspectPicker.SelectedIndex = (int)_session.PhotoAspect;
-            FilterPicker.IsEnabled = state.CanEdit;
-            FilterPicker.SelectedIndex = (int)state.Filter;
-            StrengthSlider.IsEnabled = state.CanEdit && state.Filter != CameraFilter.None;
+            FilterPicker.IsEnabled = state.CanEdit && !_session.Professional.Enabled;
+            FilterPicker.SelectedIndex = Array.IndexOf(FilterChoices, state.Filter);
+            StrengthSlider.IsEnabled = FilterPicker.IsEnabled && state.Filter != CameraFilter.None;
             if (StrengthSlider.Value != state.Strength) StrengthSlider.Value = state.Strength;
             StrengthText.Text = $"{state.Strength}%";
             FilterDescription.Text = CameraFilters.Description(state.Filter)
@@ -49,6 +52,8 @@ public partial class CameraFilterPage : Page
             ProfessionalSwitch.IsEnabled = state.CanEdit;
             ProfessionalSwitch.IsChecked = pro.Enabled;
             ProfessionalControls.IsEnabled = state.CanEdit && pro.Enabled;
+            foreach (var button in new[] { MeteringManual, MeteringMatrix, MeteringCenter, MeteringSpot })
+                button.IsEnabled = ProfessionalControls.IsEnabled;
             TemperatureSlider.Value = pro.Temperature;
             TemperatureText.Text = $"{pro.Temperature} K";
             TintSlider.Value = pro.Tint;
@@ -61,7 +66,7 @@ public partial class CameraFilterPage : Page
             ShutterPicker.SelectedIndex = Array.IndexOf(CameraProfessional.ShutterValues, pro.Shutter);
             IsoSlider.Value = IsoPicker.SelectedIndex;
             ShutterSlider.Value = ShutterPicker.SelectedIndex;
-            MeteringPicker.SelectedIndex = (int)pro.Metering;
+            new[] { MeteringManual, MeteringMatrix, MeteringCenter, MeteringSpot }[(int)pro.Metering].IsChecked = true;
             GuidesPicker.SelectedIndex = (int)pro.Guides;
             HueWheel.Show(pro.HueDegrees, _session.CurrentTarget);
             HslSaturationWheel.Show(pro.HslSaturation, _session.CurrentTarget);
@@ -129,8 +134,7 @@ public partial class CameraFilterPage : Page
     }
     private void SaveProfessional()
     {
-        if (_updating || !ProfessionalControls.IsEnabled || IsoPicker.SelectedIndex < 0 || ShutterPicker.SelectedIndex < 0
-            || MeteringPicker.SelectedIndex < 0) return;
+        if (_updating || !ProfessionalControls.IsEnabled || IsoPicker.SelectedIndex < 0 || ShutterPicker.SelectedIndex < 0) return;
         _session.SetProfessional(_session.Professional with
         {
             Enabled = true, Temperature = (int)(Math.Round(TemperatureSlider.Value / 100) * 100),
@@ -139,7 +143,7 @@ public partial class CameraFilterPage : Page
             HueDegrees = (int)Math.Round(HueWheel.Value), HslSaturation = (int)Math.Round(HslSaturationWheel.Value),
             HslLightness = (int)Math.Round(HslLightnessWheel.Value),
             Iso = CameraProfessional.IsoValues[IsoPicker.SelectedIndex], Shutter = CameraProfessional.ShutterValues[ShutterPicker.SelectedIndex],
-            Metering = (CameraMetering)MeteringPicker.SelectedIndex
+            Metering = _session.Professional.Metering
         });
     }
     private void UpdateHslReadouts()
@@ -159,7 +163,7 @@ public partial class CameraFilterPage : Page
     }
     private void FilterChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && FilterPicker.SelectedIndex >= 0) _session.SetPhotoFilter((CameraFilter)FilterPicker.SelectedIndex);
+        if (!_updating && FilterPicker.SelectedIndex >= 0) _session.SetPhotoFilter(FilterChoices[FilterPicker.SelectedIndex]);
     }
     private void StrengthChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -177,20 +181,20 @@ public partial class CameraFilterPage : Page
     { if (!_updating && GuidesPicker.IsEnabled && GuidesPicker.SelectedIndex >= 0) _session.SetGuides((CameraGuides)GuidesPicker.SelectedIndex); }
     private void FilterOptionsClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string feature } || feature is not ("Aspect" or "Filter" or "PhotoQuality" or "Guides")) return;
+        if (sender is not Button { Tag: string feature } || feature is not ("Aspect" or "Filter" or "Effect" or "PhotoQuality" or "Guides")) return;
         if (FilterOptionsPopup.IsOpen && _selectedOptions == feature) { FilterOptionsPopup.IsOpen = false; return; }
         FilterOptionsPopup.IsOpen = false;
         _selectedOptions = feature; _optionsTarget = _session.CurrentTarget;
         FilterOptionsPopup.PlacementTarget = (UIElement)FindName(feature + "Tile");
         FilterOptionsCard.Width = Math.Min(380, Math.Max(240, ActualWidth - 56));
-        foreach (string key in new[] { "Aspect", "Filter", "PhotoQuality", "Guides" })
+        foreach (string key in new[] { "Aspect", "Filter", "Effect", "PhotoQuality", "Guides" })
             ((StackPanel)FindName(key + "Options")).Visibility = key == feature ? Visibility.Visible : Visibility.Collapsed;
         FilterOptionsScroll.ScrollToTop(); FilterOptionsPopup.IsOpen = true;
         System.Windows.Automation.AutomationProperties.SetHelpText((Button)sender, "配置菜单已展开；点击外部收起");
     }
     private void FilterOptionsClosed(object? sender, EventArgs e)
     {
-        foreach (string key in new[] { "Aspect", "Filter", "PhotoQuality", "Guides" })
+        foreach (string key in new[] { "Aspect", "Filter", "Effect", "PhotoQuality", "Guides" })
             System.Windows.Automation.AutomationProperties.SetHelpText((Button)FindName(key + "OptionsButton"), "配置菜单已收起");
     }
     private void FilterOptionsKeyDown(object sender, KeyEventArgs e)

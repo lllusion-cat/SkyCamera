@@ -1,202 +1,240 @@
-﻿<Page x:Class="WpfApp1.CameraFilterPage"
+<Page x:Class="WpfApp1.CameraFilterPage"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:local="clr-namespace:WpfApp1"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Background="Transparent" ScrollViewer.CanContentScroll="False" IsVisibleChanged="FilterVisibilityChanged">
+ <Page.Resources>
+  <Style x:Key="MeteringModeButton" TargetType="RadioButton">
+   <Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Padding" Value="12,8"/>
+   <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="Frame" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/><Setter Property="Foreground" Value="White"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource SystemAccentColorPrimaryBrush}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Page.Resources>
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="28,16,28,24">
-   <TextBlock Text="相机滤镜" FontSize="30" FontWeight="SemiBold"/>
-   <TextBlock Text="点击按钮启用或关闭，底部展开条调整配置；浅绿表示开启，灰色表示关闭。" Style="{StaticResource SecondaryText}" Margin="0,8,0,24"/>
-   <Border Style="{StaticResource SurfaceCard}">
-    <StackPanel>
-     <TextBlock Text="拍摄功能" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,18"/>
+  <StackPanel Margin="{StaticResource CameraPageMargin}">
+   <TextBlock Text="相机滤镜" Style="{StaticResource CameraPageTitle}"/>
+   <StackPanel Margin="0,0,0,4">
+     <TextBlock Text="拍摄功能" Style="{StaticResource CameraSectionTitle}"/>
      <WrapPanel>
-      <Border x:Name="AspectTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,16,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=AspectSwitch}" BorderBrush="{Binding BorderBrush, ElementName=AspectSwitch}">
+      <Border x:Name="AspectTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,8,12" VerticalAlignment="Top" Background="{Binding Background, ElementName=AspectSwitch}" BorderBrush="{Binding BorderBrush, ElementName=AspectSwitch}">
        <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
         <local:FeatureStateButton x:Name="AspectSwitch" Content="拍摄比例" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="AspectToggled" Unchecked="AspectToggled" AutomationProperties.Name="拍摄比例"/>
         <Button x:Name="AspectOptionsButton" Grid.Row="1" Tag="Aspect" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=AspectSwitch}" BorderBrush="{Binding BorderBrush, ElementName=AspectSwitch}" AutomationProperties.Name="展开拍摄比例配置"/>
        </Grid>
       </Border>
-      <Border x:Name="FilterTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,16,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=FilterSwitch}" BorderBrush="{Binding BorderBrush, ElementName=FilterSwitch}">
+      <Border x:Name="FilterTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,8,12" VerticalAlignment="Top" Background="{Binding Background, ElementName=FilterSwitch}" BorderBrush="{Binding BorderBrush, ElementName=FilterSwitch}">
        <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
         <local:FeatureStateButton x:Name="FilterSwitch" Content="拍摄滤镜" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="FilterToggled" Unchecked="FilterToggled" AutomationProperties.Name="拍摄滤镜"/>
         <Button x:Name="FilterOptionsButton" Grid.Row="1" Tag="Filter" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=FilterSwitch}" BorderBrush="{Binding BorderBrush, ElementName=FilterSwitch}" AutomationProperties.Name="展开拍摄滤镜配置"/>
        </Grid>
       </Border>
-      <Border x:Name="PhotoQualityTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,16,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=PhotoQualitySwitch}" BorderBrush="{Binding BorderBrush, ElementName=PhotoQualitySwitch}">
+      <Border x:Name="EffectTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,8,12" VerticalAlignment="Top" Background="{Binding Background, ElementName=EffectSwitch}" BorderBrush="{Binding BorderBrush, ElementName=EffectSwitch}">
+       <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+        <local:FeatureStateButton x:Name="EffectSwitch" Content="拍摄特效" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="EffectToggled" Unchecked="EffectToggled" AutomationProperties.Name="拍摄特效"/>
+        <Button x:Name="EffectOptionsButton" Grid.Row="1" Tag="Effect" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=EffectSwitch}" BorderBrush="{Binding BorderBrush, ElementName=EffectSwitch}" AutomationProperties.Name="展开拍摄特效配置"/>
+       </Grid>
+      </Border>
+      <Border x:Name="PhotoQualityTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,8,12" VerticalAlignment="Top" Background="{Binding Background, ElementName=PhotoQualitySwitch}" BorderBrush="{Binding BorderBrush, ElementName=PhotoQualitySwitch}">
        <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
         <local:FeatureStateButton x:Name="PhotoQualitySwitch" Content="AI照片修复" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="PhotoQualityToggled" Unchecked="PhotoQualityToggled" AutomationProperties.Name="AI照片修复" ToolTip="开启后自动修复照片目录中的新截图；展开可手动选择已有截图。原图保持不变。"/>
         <Button x:Name="PhotoQualityOptionsButton" Grid.Row="1" Tag="PhotoQuality" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=PhotoQualitySwitch}" BorderBrush="{Binding BorderBrush, ElementName=PhotoQualitySwitch}" AutomationProperties.Name="展开AI照片修复配置"/>
        </Grid>
       </Border>
-      <Border x:Name="GuidesTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,16,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=GuidesSwitch}" BorderBrush="{Binding BorderBrush, ElementName=GuidesSwitch}">
+      <Border x:Name="GuidesTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,8,12" VerticalAlignment="Top" Background="{Binding Background, ElementName=GuidesSwitch}" BorderBrush="{Binding BorderBrush, ElementName=GuidesSwitch}">
        <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
         <local:FeatureStateButton x:Name="GuidesSwitch" Content="构图线" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="GuidesToggled" Unchecked="GuidesToggled" AutomationProperties.Name="构图线"/>
         <Button x:Name="GuidesOptionsButton" Grid.Row="1" Tag="Guides" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FilterOptionsClick" Foreground="{Binding Foreground, ElementName=GuidesSwitch}" BorderBrush="{Binding BorderBrush, ElementName=GuidesSwitch}" AutomationProperties.Name="展开构图线配置"/>
        </Grid>
       </Border>
      </WrapPanel>
-     <TextBlock Text="需先在“相机增强”开启注入相机。各功能可独立启用，收起配置后继续生效。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-    </StackPanel>
-   </Border>
+   </StackPanel>
    <Border Style="{StaticResource SurfaceCard}">
     <StackPanel>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <StackPanel><TextBlock Text="专业功能" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="可与任意滤镜组合，也可独立使用" Style="{StaticResource SecondaryText}" Margin="0,6,16,0"/></StackPanel>
+      <StackPanel><TextBlock Text="专业功能" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="启用期间暂时停用拍摄滤镜；拍摄特效可独立使用" Style="{StaticResource SecondaryText}" Margin="0,4,16,0"/></StackPanel>
       <ui:ToggleSwitch x:Name="ProfessionalSwitch" Grid.Column="1" IsEnabled="False" Checked="ProfessionalChanged" Unchecked="ProfessionalChanged" AutomationProperties.Name="启用专业功能" VerticalAlignment="Center"/>
      </Grid>
-     <StackPanel x:Name="ProfessionalControls" IsEnabled="False">
       <Separator Margin="0,22"/>
       <StackPanel x:Name="MeteringControls">
       <TextBlock Text="测光" FontSize="16" FontWeight="SemiBold"/>
-      <ComboBox x:Name="MeteringPicker" SelectedIndex="0" SelectionChanged="ProfessionalSelectionChanged" Margin="0,12,0,0" AutomationProperties.Name="测光方式">
-       <ComboBoxItem Content="手动曝光"/><ComboBoxItem Content="矩阵测光"/><ComboBoxItem Content="中央重点"/><ComboBoxItem Content="中心点测光"/>
-      </ComboBox>
+      <WrapPanel x:Name="MeteringButtons" Margin="0,12,0,0">
+       <RadioButton x:Name="MeteringManual" Content="手动曝光" Tag="0" Style="{StaticResource MeteringModeButton}" GroupName="Metering" IsChecked="True" Checked="MeteringClicked" Margin="0,0,12,0"/>
+       <RadioButton x:Name="MeteringMatrix" Content="矩阵测光" Tag="1" Style="{StaticResource MeteringModeButton}" GroupName="Metering" Checked="MeteringClicked" Margin="0,0,12,0"/>
+       <RadioButton x:Name="MeteringCenter" Content="中央重点" Tag="2" Style="{StaticResource MeteringModeButton}" GroupName="Metering" Checked="MeteringClicked" Margin="0,0,12,0"/>
+       <RadioButton x:Name="MeteringSpot" Content="中心点测光" Tag="3" Style="{StaticResource MeteringModeButton}" GroupName="Metering" Checked="MeteringClicked"/>
+
+       <local:FeatureStateButton x:Name="HistogramSwitch" Content="直方图" Style="{StaticResource FeatureStateButtonStyle}" Width="90" Height="38" Checked="HistogramToggled" Unchecked="HistogramToggled"/>
+       <CheckBox x:Name="HistogramFloating" Content="悬浮于游戏画面" Margin="16,0,0,0" VerticalAlignment="Center" Checked="HistogramFloatingChanged" Unchecked="HistogramFloatingChanged"/>
+      </WrapPanel>
+      <local:HistogramView x:Name="HistogramChart" Height="110" Visibility="Collapsed" Margin="0,12,0,0"/>
+      <TextBlock x:Name="HistogramStatus" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+
       <TextBlock Text="自动测光按拍摄区域调整亮度，再叠加曝光参数；手动曝光关闭自动调整。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,12,0,0"/>
       </StackPanel>
+     <StackPanel x:Name="ProfessionalControls" IsEnabled="False">
       <Separator Margin="0,22"/>
       <UniformGrid x:Name="ProfessionalSliderBank" Rows="1" Columns="6">
-       <Grid Margin="6,0">
+       <Grid Margin="4,0">
         <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="36"/><RowDefinition Height="26"/><RowDefinition Height="220"/><RowDefinition Height="26"/></Grid.RowDefinitions>
         <TextBlock Text="白平衡 · 色温" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Grid Grid.Row="1"><TextBlock x:Name="TemperatureText" Text="6500 K" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
-        <TextBlock Grid.Row="2" Text="暖 · 12000 K" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="2" Text="暖 · 12000 K" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Slider x:Name="TemperatureSlider" Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch" Minimum="2000" Maximum="12000" Value="6500" TickFrequency="100" IsSnapToTickEnabled="True" SmallChange="100" LargeChange="500" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="白平衡色温"/>
-        <TextBlock Grid.Row="4" Text="冷 · 2000 K" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="4" Text="冷 · 2000 K" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
-       <Grid Margin="6,0">
+       <Grid Margin="4,0">
         <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="36"/><RowDefinition Height="26"/><RowDefinition Height="220"/><RowDefinition Height="26"/></Grid.RowDefinitions>
         <TextBlock Text="色调" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Grid Grid.Row="1"><TextBlock x:Name="TintText" Text="0" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
-        <TextBlock Grid.Row="2" Text="洋红 · +100" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="2" Text="洋红 · +100" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Slider x:Name="TintSlider" Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch" Minimum="-100" Maximum="100" Value="0" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="20" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="白平衡色调"/>
-        <TextBlock Grid.Row="4" Text="绿 · −100" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="4" Text="绿 · −100" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
-       <Grid Margin="6,0">
+       <Grid Margin="4,0">
         <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="36"/><RowDefinition Height="26"/><RowDefinition Height="220"/><RowDefinition Height="26"/></Grid.RowDefinitions>
         <TextBlock Text="曝光补偿" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Grid Grid.Row="1"><TextBlock x:Name="ExposureText" Text="0 EV" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
-        <TextBlock Grid.Row="2" Text="+5 EV" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="2" Text="+5 EV" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Slider x:Name="ExposureSlider" Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch" Minimum="-15" Maximum="15" Value="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="曝光补偿，每档三分之一EV"/>
-        <TextBlock Grid.Row="4" Text="−5 EV" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="4" Text="−5 EV" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
-       <Grid Margin="6,0">
+       <Grid Margin="4,0">
         <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="36"/><RowDefinition Height="26"/><RowDefinition Height="220"/><RowDefinition Height="26"/></Grid.RowDefinitions>
         <TextBlock Text="对比度" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Grid Grid.Row="1"><TextBlock x:Name="ContrastText" Text="0" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
-        <TextBlock Grid.Row="2" Text="+100" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="2" Text="+100" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Slider x:Name="ContrastSlider" Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch" Minimum="-100" Maximum="100" Value="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="对比度，负100至正100"/>
-        <TextBlock Grid.Row="4" Text="−100" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="4" Text="−100" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
-       <Grid Margin="6,0">
+       <Grid Margin="4,0">
         <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="36"/><RowDefinition Height="26"/><RowDefinition Height="220"/><RowDefinition Height="26"/></Grid.RowDefinitions>
         <TextBlock Text="感光度 ISO" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        <Grid Grid.Row="1"><ComboBox x:Name="IsoPicker" MinWidth="0" Padding="6,0" FontSize="12" SelectedIndex="0" SelectionChanged="ProfessionalSelectionChanged" AutomationProperties.Name="感光度 ISO"><ComboBoxItem Content="100"/><ComboBoxItem Content="200"/><ComboBoxItem Content="400"/><ComboBoxItem Content="800"/><ComboBoxItem Content="1600"/><ComboBoxItem Content="3200"/><ComboBoxItem Content="6400"/></ComboBox></Grid>
-        <TextBlock Grid.Row="2" Text="6400" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Grid Grid.Row="1"><ComboBox x:Name="IsoPicker" MinWidth="0" Padding="4,0" FontSize="12" SelectedIndex="0" SelectionChanged="ProfessionalSelectionChanged" AutomationProperties.Name="感光度 ISO"><ComboBoxItem Content="100"/><ComboBoxItem Content="200"/><ComboBoxItem Content="400"/><ComboBoxItem Content="800"/><ComboBoxItem Content="1600"/><ComboBoxItem Content="3200"/><ComboBoxItem Content="6400"/></ComboBox></Grid>
+        <TextBlock Grid.Row="2" Text="6400" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Slider x:Name="IsoSlider" Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch" Minimum="0" Maximum="6" Value="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" ValueChanged="ProfessionalIndexedValueChanged" AutomationProperties.Name="感光度 ISO 档位"/>
-        <TextBlock Grid.Row="4" Text="100" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="4" Text="100" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
-       <Grid Margin="6,0">
+       <Grid Margin="4,0">
         <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="36"/><RowDefinition Height="26"/><RowDefinition Height="220"/><RowDefinition Height="26"/></Grid.RowDefinitions>
         <TextBlock Text="快门 · 秒" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        <Grid Grid.Row="1"><ComboBox x:Name="ShutterPicker" MinWidth="0" Padding="6,0" FontSize="12" SelectedIndex="2" SelectionChanged="ProfessionalSelectionChanged" AutomationProperties.Name="快门速度"><ComboBoxItem Content="1/30"/><ComboBoxItem Content="1/60"/><ComboBoxItem Content="1/125"/><ComboBoxItem Content="1/250"/><ComboBoxItem Content="1/500"/><ComboBoxItem Content="1/1000"/><ComboBoxItem Content="1/2000"/><ComboBoxItem Content="1/4000"/><ComboBoxItem Content="1/8000"/></ComboBox></Grid>
-        <TextBlock Grid.Row="2" Text="1/8000" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Grid Grid.Row="1"><ComboBox x:Name="ShutterPicker" MinWidth="0" Padding="4,0" FontSize="12" SelectedIndex="2" SelectionChanged="ProfessionalSelectionChanged" AutomationProperties.Name="快门速度"><ComboBoxItem Content="1/30"/><ComboBoxItem Content="1/60"/><ComboBoxItem Content="1/125"/><ComboBoxItem Content="1/250"/><ComboBoxItem Content="1/500"/><ComboBoxItem Content="1/1000"/><ComboBoxItem Content="1/2000"/><ComboBoxItem Content="1/4000"/><ComboBoxItem Content="1/8000"/></ComboBox></Grid>
+        <TextBlock Grid.Row="2" Text="1/8000" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Slider x:Name="ShutterSlider" Grid.Row="3" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Stretch" Minimum="0" Maximum="8" Value="2" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" ValueChanged="ProfessionalIndexedValueChanged" AutomationProperties.Name="快门速度档位"/>
-        <TextBlock Grid.Row="4" Text="1/30" Style="{StaticResource SecondaryText}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="4" Text="1/30" Style="{StaticResource SecondaryText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Grid>
       </UniformGrid>
-      <TextBlock Text="向上增加参数，向下减小；曝光补偿每档 1/3 EV，对比度 0 保持原始层次。ISO 和快门也可点击数值选择档位。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,14,0,0"/>
+      <TextBlock Text="向上增加参数，向下减小；曝光补偿每档 1/3 EV，对比度 0 保持原始层次。ISO 和快门也可点击数值选择档位。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,12,0,0"/>
       <TextBlock Text="曝光模拟 · ISO 越高、快门越慢，画面越亮。基准为 ISO 100、1/125 秒；不模拟长曝光拖影，不改变游戏或录像帧率。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,12,0,0"/>
       <Separator Margin="0,22"/>
       <StackPanel x:Name="HslControls">
-       <TextBlock Text="HSL 调色" FontSize="18" FontWeight="SemiBold"/>
-       <TextBlock Text="调整整体色相、色彩浓淡与明暗，可与 RGB 曲线叠加。" Style="{StaticResource SecondaryText}" Margin="0,6,0,16"/>
+       <TextBlock Text="HSL 调色" FontSize="20" FontWeight="SemiBold"/>
+       <TextBlock Text="调整整体色相、色彩浓淡与明暗，可与 RGB 曲线叠加。" Style="{StaticResource SecondaryText}" Margin="0,4,0,16"/>
        <UniformGrid x:Name="HslWheelBank" Rows="1" Columns="3">
         <StackPanel Margin="8,0">
          <TextBlock Text="色相" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-         <Grid Height="190" Margin="0,10,0,0">
+         <Grid Height="190" Margin="0,8,0,0">
           <local:HslWheel x:Name="HueWheel" Kind="Hue" Minimum="-180" Maximum="180" Value="0" SmallChange="1" LargeChange="10" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="HSL 色相轮盘，-180至180"/>
           <TextBlock x:Name="HueText" Text="0°" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
          </Grid>
         </StackPanel>
         <StackPanel Margin="8,0">
          <TextBlock Text="饱和度" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-         <Grid Height="190" Margin="0,10,0,0">
+         <Grid Height="190" Margin="0,8,0,0">
           <local:HslWheel x:Name="HslSaturationWheel" Kind="Saturation" Minimum="-100" Maximum="100" Value="0" SmallChange="1" LargeChange="10" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="HSL 饱和度轮盘，-100至100"/>
           <TextBlock x:Name="HslSaturationText" Text="0%" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
          </Grid>
         </StackPanel>
         <StackPanel Margin="8,0">
          <TextBlock Text="明度" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-         <Grid Height="190" Margin="0,10,0,0">
+         <Grid Height="190" Margin="0,8,0,0">
           <local:HslWheel x:Name="HslLightnessWheel" Kind="Lightness" Minimum="-100" Maximum="100" Value="0" SmallChange="1" LargeChange="10" ValueChanged="ProfessionalValueChanged" AutomationProperties.Name="HSL 明度轮盘，-100至100"/>
           <TextBlock x:Name="HslLightnessText" Text="0%" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
          </Grid>
         </StackPanel>
        </UniformGrid>
-       <TextBlock Text="沿圆环拖动调整，松开应用；双击或 Home 回零。方向键微调，Shift 加速，Esc 取消拖动。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,10"/>
+       <TextBlock Text="沿圆环拖动调整，松开应用；双击或 Home 回零。方向键微调，Shift 加速，Esc 取消拖动。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,8"/>
        <TextBlock Text="0 为原始设置；饱和度 −100% 为黑白，明度向两端调整为黑或白。取景与保存照片共用设置，HSL 在曲线之前生效。" Style="{StaticResource SecondaryText}" FontSize="12"/>
       </StackPanel>
       <Separator Margin="0,22"/>
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
-       <StackPanel><TextBlock Text="RGB 色调曲线" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="在曲线上任意位置拖动加点，选点后按 Del 删除" Style="{StaticResource SecondaryText}" Margin="0,6,12,0"/></StackPanel>
+       <StackPanel><TextBlock Text="RGB 色调曲线" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="在曲线上任意位置拖动加点，选点后按 Del 删除" Style="{StaticResource SecondaryText}" Margin="0,4,12,0"/></StackPanel>
        <ComboBox x:Name="CurveChannelPicker" Grid.Column="1" SelectedIndex="0" SelectionChanged="CurveChannelChanged" AutomationProperties.Name="曲线通道" VerticalAlignment="Center">
         <ComboBoxItem Content="RGB · 总明度"/><ComboBoxItem Content="红通道"/><ComboBoxItem Content="绿通道"/><ComboBoxItem Content="蓝通道"/>
        </ComboBox>
       </Grid>
       <local:ToneCurveEditor x:Name="CurveEditor" Height="260" Margin="0,16,0,0" AutomationProperties.Name="在 RGB 曲线上拖动新增控制点，Del 删除选中点，方向键微调，PageUp 或 PageDown 选择控制点"/>
-      <TextBlock Text="在曲线任意位置按住并拖动即可加点；点击已有点后按 Del 删除，两端保留。每条曲线最多 32 点。拖动预览，松开应用至取景与照片；Esc 取消，方向键微调，PageUp / PageDown 选点。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,10,0,0"/>
+      <TextBlock Text="在曲线任意位置按住并拖动即可加点；点击已有点后按 Del 删除，两端保留。每条曲线最多 32 点。拖动预览，松开应用至取景与照片；Esc 取消，方向键微调，PageUp / PageDown 选点。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
      </StackPanel>
     </StackPanel>
    </Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="18"><StackPanel><TextBlock Text="运行状态" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock x:Name="StatusText" Text="请先选择游戏进程并开启注入相机。" TextWrapping="Wrap"/>
-    <StackPanel x:Name="RepairResultPanel" Margin="0,14,0,0"><TextBlock Text="AI照片修复 · 另存结果" FontWeight="SemiBold"/><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0"/><TextBlock Text="{Binding OutputPath}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-     <WrapPanel Margin="0,8,0,0"><Button Content="打开修复结果" Click="OpenRepairResultClick" Margin="0,0,8,0"/><Button Content="打开结果文件夹" Click="OpenRepairFolderClick"/></WrapPanel>
-     <TextBlock Text="AI只修复已保存的照片，不改变游戏取景；原图不被覆盖。" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
+   <Border Style="{StaticResource CameraStatusArea}"><StackPanel><TextBlock Text="运行状态" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock x:Name="StatusText" Text="请先选择游戏进程并开启注入相机。" TextWrapping="Wrap"/>
+    <StackPanel x:Name="RepairResultPanel" Margin="0,12,0,0"><TextBlock Text="AI照片修复 · 另存结果" FontWeight="SemiBold"/><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,4,0,0"/><TextBlock Text="{Binding OutputPath}" ToolTip="{Binding OutputPath}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+     <WrapPanel Margin="0,8,0,0"><Button Content="打开修复结果" Click="OpenRepairResultClick" Margin="0,0,8,0"/><Button Content="打开结果文件夹" Click="OpenRepairFolderClick" Margin="0"/></WrapPanel>
+     <TextBlock Text="修复结果另存为新照片，保留原图。" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
     </StackPanel>
    </StackPanel></Border>
    <TextBlock Text="实验功能 · 滤镜只处理场景，保留原生 UI；可与拍摄比例同时使用，照片不带框外高斯遮罩和构图线。新账号默认关闭。纯色背景支持原生录像，其他滤镜的录像兼容性尚待验证。" Style="{StaticResource SecondaryText}" FontSize="12"/>
    <Popup x:Name="FilterOptionsPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" Closed="FilterOptionsClosed">
-    <Border x:Name="FilterOptionsCard" Width="380" Padding="20" CornerRadius="12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="FilterOptionsKeyDown">
+    <Border x:Name="FilterOptionsCard" Width="380" Padding="16" CornerRadius="8" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="FilterOptionsKeyDown">
      <ScrollViewer x:Name="FilterOptionsScroll" MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
       <StackPanel x:Name="AspectOptions" Visibility="Collapsed">
-       <TextBlock Text="拍摄比例" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock Text="拍摄比例" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
        <TextBlock Text="框外高斯模糊；原生 UI 与中间取景区保持清晰，照片仅保存中间所选比例。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-       <ComboBox x:Name="AspectPicker" IsEnabled="False" SelectedIndex="0" SelectionChanged="AspectChanged" AutomationProperties.Name="拍摄比例" Margin="0,10,0,0">
+       <ComboBox x:Name="AspectPicker" IsEnabled="False" SelectedIndex="0" SelectionChanged="AspectChanged" AutomationProperties.Name="拍摄比例" Margin="0,8,0,0">
         <ComboBoxItem Content="跟随原版"/><ComboBoxItem Content="1:1"/><ComboBoxItem Content="4:3"/><ComboBoxItem Content="3:2"/><ComboBoxItem Content="16:9"/><ComboBoxItem Content="9:16"/>
        </ComboBox>
       </StackPanel>
       <StackPanel x:Name="FilterOptions" Visibility="Collapsed">
-       <TextBlock Text="拍摄滤镜" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock Text="拍摄滤镜" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
        <TextBlock Text="手持、自拍、三脚架与无人机共用当前滤镜。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-       <ComboBox x:Name="FilterPicker" IsEnabled="False" SelectedIndex="0" SelectionChanged="FilterChanged" AutomationProperties.Name="拍摄滤镜" Margin="0,10,0,0">
+       <ComboBox x:Name="FilterPicker" IsEnabled="False" SelectedIndex="0" SelectionChanged="FilterChanged" AutomationProperties.Name="拍摄滤镜" Margin="0,8,0,0">
         <ComboBoxItem Content="无滤镜"/><ComboBoxItem Content="老电影"/><ComboBoxItem Content="马卡龙"/><ComboBoxItem Content="默片"/><ComboBoxItem Content="海岛"/><ComboBoxItem Content="黑加仑"/><ComboBoxItem Content="糖水片"/><ComboBoxItem Content="电影氛围"/><ComboBoxItem Content="素描滤镜"/><ComboBoxItem Content="水彩滤镜"/><ComboBoxItem Content="水墨滤镜"/><ComboBoxItem Content="浮世绘滤镜"/><ComboBoxItem Content="高清通透"/>
+        <ComboBoxItem Content="简笔卡通画"/>
        </ComboBox>
        <Grid Margin="0,20,0,0"><TextBlock Text="效果强度" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="StrengthText" Text="65%" HorizontalAlignment="Right"/></Grid>
        <Slider x:Name="StrengthSlider" Minimum="0" Maximum="100" Value="65" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" IsEnabled="False" ValueChanged="StrengthChanged" Margin="0,12,0,8" AutomationProperties.Name="滤镜效果强度"/>
        <TextBlock x:Name="FilterDescription" Text="保留原始画面，选择滤镜后可调节效果强度。" Style="{StaticResource SecondaryText}" FontSize="12"/>
       </StackPanel>
+      <StackPanel x:Name="EffectOptions" Visibility="Collapsed">
+       <TextBlock Text="拍摄特效" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <ComboBox x:Name="EffectPicker" SelectedIndex="0" SelectionChanged="EffectChanged" AutomationProperties.Name="拍摄特效类型">
+        <ComboBoxItem Content="冲击感效果"/><ComboBoxItem Content="鱼眼效果"/>
+       </ComboBox>
+       <Grid Margin="0,16,0,0"><TextBlock Text="特效强度"/><TextBlock x:Name="EffectStrengthText" HorizontalAlignment="Right"/></Grid>
+       <Slider x:Name="EffectStrengthSlider" Minimum="0" Maximum="100" Value="65" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="EffectStrengthChanged" Margin="0,8,0,8"/>
+       <TextBlock x:Name="EffectDescription" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
+      </StackPanel>
       <StackPanel x:Name="PhotoQualityOptions" Visibility="Collapsed">
-       <TextBlock Text="AI 照片修复 · 4×" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock Text="AI 照片修复 · 4×" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
        <TextBlock Text="继续使用游戏内快门；开启后监听该账号照片目录。已有截图可手动选择，无需注入相机。" Style="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
-       <DockPanel Margin="0,14,0,8"><TextBlock Text="修复强度"/><TextBlock Text="{Binding Strength, StringFormat={}{0:P0}}" HorizontalAlignment="Right"/></DockPanel>
+       <DockPanel Margin="0,12,0,8"><TextBlock Text="修复强度"/><TextBlock Text="{Binding Strength, StringFormat={}{0:P0}}" HorizontalAlignment="Right"/></DockPanel>
        <Slider x:Name="RepairStrengthSlider" Minimum="0" Maximum="1" Value="{Binding Strength, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" SmallChange="0.01" LargeChange="0.1" AutomationProperties.Name="AI修复强度"/>
-       <TextBlock Text="分块尺寸（像素）" Margin="0,14,0,6"/>
+       <TextBlock Text="分块尺寸（像素）" Margin="0,12,0,4"/>
        <ComboBox x:Name="RepairTilePicker" SelectedItem="{Binding TileSize, Mode=TwoWay}" AutomationProperties.Name="AI分块尺寸"/>
-       <TextBlock Text="重叠区（12–16 像素）" Margin="0,12,0,6"/>
+       <TextBlock Text="重叠区（12–16 像素）" Margin="0,12,0,4"/>
        <Slider Minimum="12" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Overlap, Mode=TwoWay}" AutomationProperties.Name="AI分块重叠"/>
-       <WrapPanel Margin="0,14,0,8"><Button Content="选择截图修复" Click="RepairPhotoClick" Margin="0,0,8,6"/><Button Content="取消修复" Click="CancelRepairClick" Margin="0,0,0,6"/></WrapPanel>
+       <WrapPanel Margin="0,12,0,8"><Button Content="选择截图修复" Click="RepairPhotoClick" Margin="0,0,8,4"/><Button Content="取消修复" Click="CancelRepairClick" Margin="0,0,0,4"/></WrapPanel>
        <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Height="5"/>
        <TextBlock Text="{Binding Status}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-       <TextBlock Text="{Binding OutputPath}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
-       <Image Source="{Binding Preview}" MaxHeight="180" Stretch="Uniform" Margin="0,10,0,0"/>
-       <TextBlock Text="0% 为原图插值放大，100% 为完整 AI 效果。结果另存到原图旁的“AI修复”文件夹。UI 回贴接口已提供，尚未自动检测 UI 区域。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,10,0,0"/>
+       <TextBlock Text="{Binding OutputPath}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
+       <Image Source="{Binding Preview}" MaxHeight="180" Stretch="Uniform" Margin="0,8,0,0"/>
+       <TextBlock Text="0% 为原图插值放大，100% 为完整 AI 效果。结果另存到原图旁的“AI修复”文件夹。UI 回贴接口已提供，尚未自动检测 UI 区域。" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
       </StackPanel>
       <StackPanel x:Name="GuidesOptions" Visibility="Collapsed">
-       <TextBlock Text="构图线" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock Text="构图线" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
        <TextBlock Text="独立于专业功能，仅用于取景，不写入保存的照片。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-       <ComboBox x:Name="GuidesPicker" IsEnabled="False" SelectedIndex="0" SelectionChanged="GuidesChanged" AutomationProperties.Name="构图线" Margin="0,10,0,0">
+       <ComboBox x:Name="GuidesPicker" IsEnabled="False" SelectedIndex="0" SelectionChanged="GuidesChanged" AutomationProperties.Name="构图线" Margin="0,8,0,0">
         <ComboBoxItem Content="关闭"/><ComboBoxItem Content="九宫格"/><ComboBoxItem Content="黄金分割"/><ComboBoxItem Content="中心十字"/>
        </ComboBox>
       </StackPanel>

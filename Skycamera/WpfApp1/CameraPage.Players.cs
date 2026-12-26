@@ -11,6 +11,23 @@ public partial class CameraPage
     internal (CameraActorItem[] Items,bool Ready,string Notice) ActorState=>
         (_workspace?.Actors.Items??[],_workspace?.Actors.Ready??false,
          _workspace?.Actors.Notice??"请先选择游戏进程并开启注入，演员列表将自动同步。");
+    internal string? FollowUid=>_workspace?.FollowUid;
+    internal void SelectFollowActor(string uid)
+    {
+        if(_workspace is not {} w || !MotionControls.CanEdit || !w.Actors.Items.Any(a=>a.Present && a.Uid==uid))return;
+        w.FollowUid=uid;
+        SyncFollowActor(w);
+        Refresh();
+    }
+    private static void SyncFollowActor(Workspace w)
+    {
+        // 默认沿用自己；明确选择后只认这个 UID，离场时暂停，禁止按旧槽位顶替。
+        w.FollowUid??=w.Actors.Items.FirstOrDefault(a=>a.Entry?.IsLocal==true)?.Uid;
+        var actor=w.Actors.Items.FirstOrDefault(a=>a.Uid==w.FollowUid)?.Entry;
+        if(w.FollowActor?.Uid==actor?.Uid && w.FollowActor?.Target==actor?.Target)return;
+        w.FollowActor=actor;
+        w.Features=w.Features with{Follow=false};
+    }
     internal bool EditActor(string uid,string? name=null,bool? starred=null,bool? routeVisible=null,bool? manualVisible=null)
     {
         if(_workspace is not {} w)return false;
@@ -91,7 +108,7 @@ public partial class CameraPage
         {w.PlayerNotice="请先停止轨迹，再开启手动运镜人物追踪。";Refresh();return;}
         if(w.Players.Enable(owner,enabled))
         {
-            if(enabled){w.Motion=w.Motion with{FixedPoint=false};w.Focus=CameraFocusStatus.Off;}
+            if(enabled){w.Motion=w.Motion with{FixedPoint=false,LockLens=w.Motion.LockLens && !w.Motion.Follow};w.Focus=CameraFocusStatus.Off;}
             PublishPlayerRequest(w);
             w.PlayerNotice=enabled?"人物追踪已开启；另一面板的追踪已关闭。":"人物追踪已关闭。";
         }
@@ -140,7 +157,7 @@ public partial class CameraPage
             catch(OperationCanceledException){throw;}
             catch(Exception ex){snapshot=ScenePlayerSnapshot.Unavailable("人物列表暂不可用："+ex.Message);}
             await Dispatcher.InvokeAsync(()=>{
-                w.Actors.Apply(snapshot);w.Players.Apply(snapshot,w.Actors.Rows);ValidateSubjectRoster(w,snapshot);PublishPlayerRequest(w);
+                w.Actors.Apply(snapshot);SyncFollowActor(w);w.Players.Apply(snapshot,w.Actors.Rows);ValidateSubjectRoster(w,snapshot);PublishPlayerRequest(w);
                 // 真实 UID 离场仍保存绑定，下次按 UID 重新解析当前对象。
                 // 旧会话键继续清理，不能把槽位／临时键保存为稳定身份。
                 if(snapshot.Available){

@@ -68,6 +68,22 @@ internal static class CameraPlayerTrackingChecks
         void Configure(int owner=1,bool soft=false,float height=1.2f){i(track,0);f(track+116,height);i(track+120,soft?1:0);i(track+4,++generation);i(track,owner);}
         Vector3 Step(Vector3? cameraPosition=null){micros+=10000;return step(Vector3.UnitZ,micros,cameraPosition??Vector3.Zero);}
         void Target(float x,float y,float z){f(position,x);f(position+4,y);f(position+8,z);}
+        // 使用独立的非本地演员，验证只平移、换人重新取偏移和同槽替换保护。
+        long follow=data+3968,binding=track+CameraController.FollowBindingOffset;
+        for(int at=16;at<116;at+=4)i(binding+at,r(track+at));
+        i(binding+4,1);i(binding,3);q(follow+8,binding);i(follow,33);
+        Vector3 Position()=>new(rf(node+0x130),rf(node+0x134),rf(node+0x138));
+        Target(4,2,10);Step(new(1,2,3));Target(7,0,11);
+        check(Step()==Vector3.UnitZ && Position().X is >1 and <4,"hard follow buffers remote position updates");
+        for(int n=0;n<120;n++)Step();
+        check(Step()==Vector3.UnitZ && Position()==new Vector3(4,0,4),"remote actor follow translates all axes without aiming at the actor");
+        i(binding+4,2);i(follow,65);Target(200,80,15);Step(new(5,6,7));
+        check(Position()==new Vector3(5,6,7),"a fresh binding captures the current pose without jumping");
+        i(follow,66);Target(210,80,15);Step();
+        check(Position().X is >5 and <15,"soft follow uses the new actor's displacement");
+        i(target+0xB934,999);Step(new(7,8,9));
+        check(Position()==new Vector3(7,8,9) && r(follow+52)==0,"a different UID occupying the same slot immediately stops follow");
+        i(target+0xB934,11);i(follow,0);
         Target(4,2,10);Configure();var output=Step();
         check(Vector3.Distance(output,Vector3.Normalize(new Vector3(4,3.2f,10)))<.0001&&r(track+8)==1,"compiled hook tracks the selected player's upper-body height each native frame");
         check(Math.Abs(rf(camera+0x120)-MathF.Atan2(output.X,output.Z))<.0001,"player tracking synchronizes native flight angles for clean handover");

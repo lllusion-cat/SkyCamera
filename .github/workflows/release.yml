@@ -106,6 +106,15 @@ jobs:
           & ./Skycamera/build-monitor-native.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Native monitor build failed.' }
 
+      - name: Audit release dependency graph
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & dotnet restore Skycamera/WpfApp1/WpfApp1.csproj --force-evaluate -p:NuGetAuditMode=all -p:WarningsAsErrors=NU1903
+          if ($LASTEXITCODE -ne 0) { throw 'Release dependency restore/audit failed.' }
+          $assets = Get-Content Skycamera/Update.Client/obj/project.assets.json -Raw | ConvertFrom-Json
+          foreach ($name in @('Client','Client.Core','Common','Protocols.Json')) {
+            if (!($assets.libraries.PSObject.Properties.Name -contains "Microsoft.AspNetCore.SignalR.$name/10.0.13")) { throw "Expected patched SignalR package: $name" }
+          }
       - name: Run application and updater regressions
         run: |
           $ErrorActionPreference = 'Stop'
@@ -122,7 +131,7 @@ jobs:
           $model = 'Skycamera/WpfApp1/Assets/Models/RIFE/rife49.onnx'
           if ((Get-FileHash $model).Hash -ine '76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f') { throw 'Bundled RIFE model checksum mismatch.' }
           $publish = Join-Path $env:RUNNER_TEMP 'skycamera-publish'
-          & ./Skycamera/build.ps1 -OutputRoot $publish -GitHubRepository $env:UPDATE_REPOSITORY -GitHubTag $env:RELEASE_TAG -ReuseVersion -FfmpegDirectory $videoTools
+          & ./Skycamera/build.ps1 -OutputRoot $publish -GitHubRepository $env:UPDATE_REPOSITORY -GitHubTag $env:RELEASE_TAG -ReuseVersion -FfmpegDirectory $videoTools -StagingRoot (Join-Path $env:RUNNER_TEMP 'skycamera-staging')
           if ($LASTEXITCODE -ne 0) { throw 'SkyCamera release build failed.' }
 
       - name: Verify contract, checksums and GitHub limits
@@ -154,7 +163,7 @@ jobs:
           foreach ($required in @('Sky.Camera.Video.dll','Sky.Camera.Imaging.dll','Sky.Camera.ReShade.dll','Assets/Models/RIFE/rife49.onnx','Tools/ffmpeg/ffmpeg.exe','Tools/ffmpeg/ffprobe.exe','Tools/ffmpeg/LICENSE','Tools/ffmpeg/README.txt')) {
             if ($required -cnotin $files.Path) { throw "Incomplete bundled video installation: $required" }
           }
-          if (@($files | Where-Object { $_.Path -match '(?i)dlss|basicvsr|\.(pdb|lib|exp)$' }).Count) { throw 'Removed feature or debug files survived packaging.' }
+          if (@($files | Where-Object { $_.Path -match '(?i)dlss|basicvsr|CameraStudio|\.(pdb|lib|exp)$' }).Count) { throw 'Removed feature or debug files survived packaging.' }
           $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
           foreach ($file in $files) {
             if (!$seen.Add($file.Path)) { throw "Duplicate target path: $($file.Path)" }

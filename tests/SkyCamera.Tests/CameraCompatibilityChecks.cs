@@ -119,14 +119,49 @@ internal static class CameraCompatibilityChecks
         var fixture=new Fixture();
         CompatibilityReport Validate()=>new CameraCompatibilityChecker(Fixture.Module,fixture.Read,fixture.Range,_=>{}).Validate("unrecognized");
         var pass=Validate();
-        check(pass.Passed&&pass.Interfaces.Length==16&&pass.Interfaces.Length==CameraCompatibilityChecker.InterfaceCount,"all production interfaces pass independent memory fixture");
-        check(pass.Interfaces.Select(i=>i.Id).SequenceEqual(new[]{"actor","camera","capture","drone","hover","motion","photo","players","players-uid","recording","render","resources","rotation","skating-animation","skating-model","skating-physics"}),
-            "startup registry includes all sixteen interface groups in stable order");
+        // Install order: avatar coverage owns its call site before prop creation.
+        long coverageSite=Fixture.Module+CameraSubjectUniformObservation.Site;
+        byte oldCoverage=fixture.Data[coverageSite];fixture.Data[coverageSite]^=0xFF;
+        new CameraCompatibilityChecker(Fixture.Module,fixture.Read,fixture.Range,_=>{}).ValidateSubjectProps();
+        check(!Validate().Interfaces.Single(i=>i.Id=="players").Passed,
+            "prop-only validation coexists with owned coverage while startup still rejects foreign coverage");
+        fixture.Data[coverageSite]=oldCoverage;
+        foreach(var (rva,_) in CameraSubjectPropStencil.Dependencies.Prepend((CameraSubjectPropStencil.Site,CameraSubjectPropStencil.Original)))
+        {
+            long at=Fixture.Module+rva;byte old=fixture.Data[at];fixture.Data[at]^=0xFF;
+            Reject<InvalidDataException>(()=>new CameraCompatibilityChecker(Fixture.Module,fixture.Read,fixture.Range,_=>{}).ValidateSubjectProps(),
+                $"prop validation rejects changed dependency {rva:X}");
+            check(Validate().Interfaces.Single(i=>i.Id=="players").Passed!=CameraSubjectStencilExperiment.IncludeExperimentalProps,$"startup gates optional prop dependency {rva:X} with its experiment");
+            fixture.Data[at]=old;
+        }
+        check(pass.Passed&&pass.Interfaces.Length==19&&pass.Interfaces.Length==CameraCompatibilityChecker.InterfaceCount,"all production interfaces pass independent memory fixture");
+        check(pass.Interfaces.Select(i=>i.Id).SequenceEqual(new[]{"actor","camera","capture","drone","fpv-flight","hover","icon-hide","motion","photo","players","players-uid","recording","recording-duration","render","resources","rotation","skating-animation","skating-model","skating-physics"}),
+            "startup registry includes all nineteen interface groups in stable order");
+        long hideAddress=Fixture.Ui+CameraIconHideController.UiHideOffset;
+        for(byte hidden=0;hidden<=3;hidden++)
+        {
+            fixture.Put(hideAddress,[hidden]);
+            check(Validate().Interfaces.Single(i=>i.Id=="icon-hide").Passed,
+                "startup accepts readable heap UI state outside module: "+hidden);
+        }
+        fixture.Put(hideAddress,[4]);
+        check(!Validate().Interfaces.Single(i=>i.Id=="icon-hide").Passed,"startup rejects invalid heap UI hide flag");
+        fixture.Put(hideAddress,[0]);
+        CompatibilityReport ReadUi(Func<long,int,byte[]> read)=>
+            new CameraCompatibilityChecker(Fixture.Module,read,fixture.Range,_=>{}).Validate("future");
+        check(!ReadUi((at,size)=>at==hideAddress?throw new IOException("unreadable UI"):fixture.Read(at,size))
+            .Interfaces.Single(i=>i.Id=="icon-hide").Passed,"startup rejects unreadable heap UI hide flag");
+        check(!ReadUi((at,size)=>at==hideAddress?[]:fixture.Read(at,size))
+            .Interfaces.Single(i=>i.Id=="icon-hide").Passed,"startup rejects incomplete heap UI hide read");
+        int uiReads=0;
+        check(!ReadUi((at,size)=>at==Fixture.Context+0x740&&++uiReads==2
+                ?BitConverter.GetBytes(Fixture.Ui+8):fixture.Read(at,size))
+            .Interfaces.Single(i=>i.Id=="icon-hide").Passed,"startup rejects UI object changing during hide validation");
         foreach(var (id,rva) in new (string,long)[]{("camera",CameraHookCode.Site),("motion",0x1938675),
             ("drone",CameraDroneGate.Readers[0].Item1),("hover",CameraDroneDetachController.Site),
             ("photo",CameraAspectHookCode.RequestSite),("render",CameraSceneController.BindSite),
             ("recording",CameraRecordingHookCode.FpsSite),("rotation",CameraRotationHookCode.Site),("players",0x1BB71F0),
-            ("players-uid",ScenePlayerDataReader.UidDecodeSite),("capture",0x1FE5AA0)})
+            ("players-uid",ScenePlayerDataReader.UidDecodeSite),("capture",0x1FE5AA0),("recording-duration",CameraRecordingHookCode.DurationSite),("icon-hide",CameraIconHideController.Site)})
         {
             long address=Fixture.Module+rva;byte old=fixture.Data[address];fixture.Data[address]^=0xFF;
             var report=Validate();check(!report.Passed&&report.Interfaces.Single(i=>i.Id==id).Passed==false,
@@ -277,19 +312,27 @@ internal static class CameraCompatibilityChecks
     private sealed class Fixture
     {
         internal const long Module=0x140000000,Context=0x200000000,Player=0x210000030,Position=0x220000000,
-            Backend=0x240000000;
+            Backend=0x240000000,Ui=0x2A0000000;
         internal readonly Dictionary<long,byte> Data=new();
         internal long Denied;
         internal void Put(long at,byte[] bytes){for(int i=0;i<bytes.Length;i++)Data[at+i]=bytes[i];}
         void Q(long at,long value)=>Put(at,BitConverter.GetBytes(value));
         void A(long rva,string hex)=>Put(Module+rva,Convert.FromHexString(hex));
         internal byte[] Read(long at,int size)=>Enumerable.Range(0,size).Select(i=>Data.GetValueOrDefault(at+i)).ToArray();
-        internal void Range(long at,int size,bool execute){if(Denied>=at&&Denied<at+size)throw new InvalidDataException("permission denied");}
+        internal void Range(long at,int size,bool execute)
+        {
+            // 与 CompatibilityMemory.RequireRange 一致：这里仅允许主模块，不能把堆对象当作代码/静态数据。
+            if(at<Module||size<=0||checked(at+size)>Module+0x8500000)
+                throw new InvalidDataException("接口超出主模块范围。");
+            if(Denied>=at&&Denied<at+size)throw new InvalidDataException("permission denied");
+        }
         internal Fixture()
         {
             foreach(string name in new[]{"RenderAnchors","RecordingAnchors","CaptureAnchors"})
                 foreach(var (rva,hex) in ((long,string)[])typeof(CameraCompatibilityChecker).GetField(name,BindingFlags.NonPublic|BindingFlags.Static).GetValue(null))A(rva,hex);
             foreach(var site in CameraSkatingController.Sites)Put(Module+site.Rva,site.Original);
+            Put(Module+CameraSubjectPropStencil.Site,CameraSubjectPropStencil.Original);
+            foreach(var item in CameraSubjectPropStencil.Dependencies)Put(Module+item.Rva,item.Bytes);
             foreach(var (rva,hex) in CameraSkatingController.DependencyAnchors)A(rva,hex);
             foreach(var (rva,hex) in CameraDroneOwnershipReader.Fingerprints)A(rva,hex);
             foreach(var (rva,hex) in CameraDroneGate.Readers)A(rva,hex);
@@ -304,12 +347,16 @@ internal static class CameraCompatibilityChecks
                 (CameraRecordingHookCode.LimitSite,CameraRecordingHookCode.LimitOriginal),(CameraRecordingHookCode.ExitSite,CameraRecordingHookCode.ExitOriginal),
                 (CameraRecordingHookCode.RenderSite,CameraRecordingHookCode.RenderOriginal),(CameraRecordingHookCode.BitrateSite,CameraRecordingHookCode.BitrateOriginal),
                 (CameraRecordingHookCode.ResultSite,CameraRecordingHookCode.ResultOriginal),(CameraRotationHookCode.Site,CameraRotationHookCode.Original),
+                (CameraRecordingHookCode.DurationSite,CameraRecordingHookCode.DurationOriginal),
+                (CameraRecordingHookCode.ProgressSite,CameraRecordingHookCode.ProgressOriginal),
+                (CameraRecordingHookCode.SavingSite,CameraRecordingHookCode.SavingOriginal),
                 (CameraSubjectStencilExperiment.Site,CameraSubjectStencilExperiment.Original),(CameraSubjectUniformObservation.Site,CameraSubjectUniformObservation.Original)})Put(Module+at,bytes);
             foreach(long at in new long[]{0x1938675,0x1938CFD,0x1939125})A(at,"C578299040010000");
             foreach(long at in new long[]{0x1938358,0x193868C,0x1938CEA,0x1939112})A(at,"C5F8298030010000");
             A(0x1937FED,"C5F8298E20010000");A(0x19380E1,"C5F8299610010000");A(0x19380F3,"C5F8298600010000");
             A(0x19392D8,"488B8688000000488B4010C5FA108634010000");
             Put(Module+0x246DBB0,BitConverter.GetBytes(CameraController.NativeCoefficient));Put(Module+0x22BA85C,BitConverter.GetBytes(MathF.PI/2));
+            Put(Module+0x39BF918,BitConverter.GetBytes(600f));
             A(CameraDroneDetachController.PoseSite,"5541574156415541545657534881ECF8020000");
             A(0x1ACF31B,"488B4E184885C97419488B01FF507848837E18000F94C0");
             A(CameraDronePoseController.CommandSite,"5541574156415541545657534881EC58090000");
@@ -328,6 +375,9 @@ internal static class CameraCompatibilityChecks
             Q(Player+0x38,Position-Player-0x38);Q(Module+layout.PositionRelative,Position-Module-layout.PositionRelative);
             Put(Position,BitConverter.GetBytes(1f));Q(Player+0x78,0x230000000);Q(0x230000000,Player);Q(0x230000658,Player);
             Q(Context+0x878,0x250000000);Q(Context+0x1C0,0x260000000);Q(0x260001840,Backend);
+            Q(Context+0x740,Ui);Put(Ui+CameraIconHideController.UiHideOffset,[0]);
+            A(CameraIconHideController.Site,Convert.ToHexString(CameraIconHideController.Original));
+            foreach(var (rva,hex) in CameraIconHideController.Anchors)A(rva,hex);
             Q(Module+0x4868340,Backend);Q(Backend,Module+0x24D6560);Put(Backend+0xF40,BitConverter.GetBytes(10));
             Q(Backend+0xF48,0x270000000);Q(Backend+0xF50,0x280000000);
             uint key=unchecked((uint)(Player+0xB934));

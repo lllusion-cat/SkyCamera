@@ -2,7 +2,7 @@ using System.IO;
 using System.Numerics;
 using InfiniteEnergy;
 using InfiniteEnergy.Camera;
-using WpfApp1;
+
 
 internal static class CameraSecondaryPreviewChecks
 {
@@ -48,10 +48,6 @@ internal static class CameraSecondaryPreviewChecks
             var u = new Vector3(BitConverter.ToSingle(pose, 32), BitConverter.ToSingle(pose, 36), BitConverter.ToSingle(pose, 40));
             check(Vector3.Distance(Vector3.Cross(r, u), -direction) < .00001f, "saved direction including vertical targets yields an orthonormal secondary basis");
         }
-        byte[] rgba = new byte[640 * 360 * 4]; rgba[0] = 11; rgba[1] = 22; rgba[2] = 33;
-        var bitmap = CameraPage.SecondaryBitmap(rgba); var bgra = new byte[rgba.Length]; bitmap.CopyPixels(bgra, 2560, 0);
-        check(bitmap.IsFrozen && bgra[0] == 33 && bgra[1] == 22 && bgra[2] == 11 && bgra[3] == 255,
-            "secondary preview converts native RGBA without swapping colors or inheriting transparent alpha");
         var identity = new GameProcessIdentity(12345, 123, "Sky", "C:/secondary/Sky.exe", "");
         var source = new Source(); long now = 1000, scope = 0;
         var preview = new CameraSecondaryPreview(identity, value => scope = value, _ => source, () => now);

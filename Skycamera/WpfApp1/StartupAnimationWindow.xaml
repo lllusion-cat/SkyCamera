@@ -20,7 +20,7 @@
      AutomationProperties.Name="SkyCamera 启动校验：进度辐条表示关键接口检测进度。"/>
     <StackPanel VerticalAlignment="Bottom" Margin="34,0,34,15">
      <TextBlock x:Name="CheckStatusText" Text="正在查找游戏进程…" Foreground="#EDF6F5" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"/>
-     <TextBlock x:Name="CheckProgressText" Foreground="#B4C6D0" FontSize="11" TextAlignment="Center" Margin="0,5,0,0"/>
+     <TextBlock x:Name="CheckProgressText" Foreground="#B4C6D0" FontSize="12" TextAlignment="Center" Margin="0,5,0,0"/>
     </StackPanel>
    </Grid>
   </Viewbox>
@@ -29,7 +29,7 @@
     <TextBlock Text="当前游戏版本暂不适配" Foreground="#FFB7B7" FontWeight="SemiBold"/>
     <ScrollViewer MaxHeight="125" VerticalScrollBarVisibility="Auto" Margin="0,10,0,12"><TextBlock x:Name="FailureText" Foreground="#EDF6F5" TextWrapping="Wrap"/></ScrollViewer>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-     <Button x:Name="RetryButton" Content="重新检测" Click="RetryClicked" Padding="14,7" Background="#24483E" Foreground="#EDF6F5" BorderBrush="#76B99A"/>
+     <Button x:Name="RetryButton" Margin="0" Content="重新检测" Click="RetryClicked" Padding="14,7" Background="#24483E" Foreground="#EDF6F5" BorderBrush="#76B99A"/>
      <Button x:Name="ContinueButton" Content="进入程序" Click="ContinueClicked" Margin="12,0,0,0" Padding="14,7" Background="#243541" Foreground="#EDF6F5" BorderBrush="#76919F" ToolTip="继续选择游戏进程；启用注入前仍会重新校验。"/>
     </StackPanel>
    </StackPanel>

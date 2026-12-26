@@ -3,43 +3,52 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:WpfApp1" Background="Transparent" ScrollViewer.CanContentScroll="False" IsVisibleChanged="CameraVisibilityChanged">
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="28,16,28,24">
-   <TextBlock Text="相机增强" FontSize="30" FontWeight="SemiBold"/>
-   <TextBlock Text="点击功能按钮启用或关闭；按钮底部的展开条可打开子项配置，点击菜单外部收起。" Style="{StaticResource SecondaryText}" Margin="0,8,0,24"/>
-   <Border Style="{StaticResource SurfaceCard}" Padding="20">
-    <StackPanel>
-     <TextBlock Text="功能" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6"/>
-     <TextBlock Text="浅绿色表示已开启，按钮内显示实际状态。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,0,0,20"/>
+  <StackPanel Margin="{StaticResource CameraPageMargin}">
+   <TextBlock Text="相机增强" Style="{StaticResource CameraPageTitle}"/>
+   <StackPanel Margin="0,0,0,4">
+     <Grid Margin="0,0,0,12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <local:FeatureStateButton x:Name="InjectionSwitch" Content="注入相机" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,8,12" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="InjectionChanged" Unchecked="InjectionChanged" AutomationProperties.Name="注入相机" ToolTip="连接当前账号，启用相机、画面、滤镜与运镜功能。关闭前请先退出无人机。"/>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,12">
+       <TextBlock Text="相机控制" FontWeight="SemiBold"/>
+       <TextBlock Text="开启后即可调整镜头、滤镜和运镜。切换账号时，各自的设置会保留。" Style="{StaticResource SecondaryText}" Margin="0,4,0,0"/>
+      </StackPanel>
+     </Grid>
+     <TextBlock Text="拍摄辅助" Style="{StaticResource CameraSectionTitle}"/>
      <WrapPanel>
-      <local:FeatureStateButton x:Name="InjectionSwitch" Content="注入相机" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,16,20" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="InjectionChanged" Unchecked="InjectionChanged" AutomationProperties.Name="注入相机" ToolTip="连接当前账号，启用相机、画面、滤镜与运镜功能。关闭前请先退出无人机。"/>
-      <local:FeatureStateButton x:Name="WideAngleSwitch" Content="超广角" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,16,20" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="WideAngleChanged" Unchecked="WideAngleChanged" AutomationProperties.Name="超广角" ToolTip="继续使用游戏内原生变焦。退出取景后交回原版视角，再次取景自动应用。"/>
-      <local:FeatureStateButton x:Name="DroneDetachSwitch" Content="锁定无人机" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,16,20" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="DroneDetachChanged" Unchecked="DroneDetachChanged" AutomationProperties.Name="锁定无人机" ToolTip="保持当前无人机机位，人物可移动或做动作；关闭后恢复飞行操控。已拥有无人机的账号可直接使用。"/>
-      <local:FeatureStateButton x:Name="DronePoseSwitch" Content="无人机姿势修复" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,16,20" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="DronePoseChanged" Unchecked="DronePoseChanged" AutomationProperties.Name="无人机姿势修复" ToolTip="实验：解除当前人物的无人机手持姿势，避免与其他动作叠加；可与锁定无人机同时开启，关闭不收起无人机。"/>
-      <Border x:Name="RotationTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,0,20" VerticalAlignment="Top" Background="{Binding Background, ElementName=RotationSwitch}" BorderBrush="{Binding BorderBrush, ElementName=RotationSwitch}">
+      <local:FeatureStateButton x:Name="WideAngleSwitch" Content="超广角" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,8,12" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="WideAngleChanged" Unchecked="WideAngleChanged" AutomationProperties.Name="超广角" ToolTip="继续使用游戏内原生变焦。退出取景后交回原版视角，再次取景自动应用。"/>
+      <local:FeatureStateButton x:Name="DroneDetachSwitch" Content="锁定无人机" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,8,12" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="DroneDetachChanged" Unchecked="DroneDetachChanged" AutomationProperties.Name="锁定无人机" ToolTip="保持当前无人机机位，人物可移动或做动作；关闭后恢复飞行操控。已拥有无人机的账号可直接使用。"/>
+      <local:FeatureStateButton x:Name="DronePoseSwitch" Content="无人机姿势修复" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,8,12" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="DronePoseChanged" Unchecked="DronePoseChanged" AutomationProperties.Name="无人机姿势修复" ToolTip="实验：解除当前人物的无人机手持姿势，避免与其他动作叠加；可与锁定无人机同时开启，关闭不收起无人机。"/>
+      <local:FeatureStateButton x:Name="IconHideSwitch" Content="图标隐藏修复" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,8,12" VerticalAlignment="Top" IsEnabled="False" IsChecked="False" Checked="IconHideChanged" Unchecked="IconHideChanged" AutomationProperties.Name="图标隐藏修复" ToolTip="实验：跟随游戏原生隐藏 UI 状态，补齐长按 N 时仍显示的录像图标。需先开启游戏的长按 N 隐藏图标选项；恢复图标或关闭修复后交回原版显示，录像继续正常运行。"/>
+      <Border x:Name="RotationTile" Style="{StaticResource FeatureTileFrameStyle}" Margin="0,0,0,12" VerticalAlignment="Top" Background="{Binding Background, ElementName=RotationSwitch}" BorderBrush="{Binding BorderBrush, ElementName=RotationSwitch}">
        <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="18"/></Grid.RowDefinitions>
         <local:FeatureStateButton x:Name="RotationSwitch" Content="镜头旋转" Style="{StaticResource FeatureSplitButtonStyle}" IsEnabled="False" IsChecked="False" Checked="RotationChanged" Unchecked="RotationChanged" AutomationProperties.Name="镜头旋转"/>
         <Button x:Name="RotationOptionsButton" Grid.Row="1" Tag="Rotation" Style="{StaticResource FeatureOptionsButtonStyle}" Click="FeatureOptionsClick" Foreground="{Binding Foreground, ElementName=RotationSwitch}" BorderBrush="{Binding BorderBrush, ElementName=RotationSwitch}" AutomationProperties.Name="展开镜头旋转子项配置"/>
        </Grid>
       </Border>
      </WrapPanel>
-     <TextBlock Text="先开启注入相机，再按需选择增强。内录优化请到“画面表现”设置，拍摄比例请到“相机滤镜”设置。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-    </StackPanel>
-   </Border>
-   <Border Style="{StaticResource SurfaceCard}" Padding="18">
+   </StackPanel>
+   <StackPanel Margin="0,4,0,16">
+    <DockPanel><Button DockPanel.Dock="Right" x:Name="FlightReset" Content="恢复 100%" Click="ResetFlight" IsEnabled="False"/>
+     <TextBlock DockPanel.Dock="Right" x:Name="FlightText" Text="100%" Margin="12,0" VerticalAlignment="Center"/>
+     <TextBlock Text="无人机飞行速度" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+    <Slider x:Name="FlightSlider" Minimum="20" Maximum="500" TickFrequency="1" IsSnapToTickEnabled="True" Value="100" IsEnabled="False" ValueChanged="FlightChanged" AutomationProperties.Name="无人机飞行速度"/>
+    <TextBlock Text="20%–500% · 仅影响手动飞行，100% 为原生速度。" Style="{StaticResource SecondaryText}"/>
+   </StackPanel>
+   <Border Style="{StaticResource CameraStatusArea}">
     <StackPanel><TextBlock Text="运行状态" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock x:Name="StatusText" Text="请先在右上角选择游戏进程。" TextWrapping="Wrap"/></StackPanel>
    </Border>
-   <TextBlock Text="收起子项菜单不会关闭功能。新账号默认关闭所有增强，切换页面保留当前账号的设置。" Style="{StaticResource SecondaryText}" FontSize="12"/>
    <Popup x:Name="FeatureOptionsPopup" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4" Closed="FeatureOptionsClosed">
-    <Border x:Name="FeatureOptionsCard" Width="380" Padding="20" CornerRadius="12" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="FeatureOptionsKeyDown">
+    <Border x:Name="FeatureOptionsCard" Width="380" Padding="16" CornerRadius="8" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" KeyDown="FeatureOptionsKeyDown">
      <ScrollViewer x:Name="FeatureOptionsScroll" MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
-       <TextBlock x:Name="SelectedFeatureTitle" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+       <TextBlock x:Name="SelectedFeatureTitle" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
        <TextBlock x:Name="SelectedFeatureDescription" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,0,0,16"/>
        <StackPanel x:Name="RotationOptions" Visibility="Collapsed">
         <TextBlock x:Name="RotationKeysText" Text="PgUp / PgDn 旋转画面，Home 回正。游戏窗口位于前台时响应，作用于全局视角、拍照和录像。" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,0,0,16"/>
         <local:FeatureStateButton x:Name="RotationSmoothSwitch" Content="平滑旋转" Style="{StaticResource FeatureStateButtonStyle}" Margin="0,0,0,12" IsEnabled="False" IsChecked="False" Checked="RotationChanged" Unchecked="RotationChanged" AutomationProperties.Name="平滑旋转"/>
         <TextBlock Text="开启后旋转和回正带缓动，强度越高惯性越明显。" Style="{StaticResource SecondaryText}" FontSize="12"/>
-        <Grid Margin="0,18,0,8"><TextBlock Text="平滑强度"/><TextBlock x:Name="RotationStrengthText" Text="50%" HorizontalAlignment="Right"/></Grid>
+        <Grid Margin="0,16,0,8"><TextBlock Text="平滑强度"/><TextBlock x:Name="RotationStrengthText" Text="50%" HorizontalAlignment="Right"/></Grid>
         <Slider x:Name="RotationStrengthSlider" Minimum="0" Maximum="100" Value="50" TickFrequency="1" IsSnapToTickEnabled="True" IsEnabled="False" ValueChanged="RotationStrengthChanged" AutomationProperties.Name="平滑旋转强度"/>
        </StackPanel>
       </StackPanel>

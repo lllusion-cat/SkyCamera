@@ -14,21 +14,24 @@ public partial class CameraMotionPage
         if(RouteWorkspace==null||ManualWorkspace==null||ActorsWorkspace==null||VideoWorkspace==null)return;
         bool manual=ManualPageButton.IsChecked==true;
         bool actors=ActorsPageButton.IsChecked==true;
+        bool story=StoryPageButton.IsChecked==true;
         bool video=VideoPageButton.IsChecked==true;
         MotionOptionsPopup.IsOpen=false;
         RoutePreview.CancelInteraction();ManualPreview.CancelInteraction();ActorsPanel.CancelInteraction();
-        RouteWorkspace.Visibility=manual||actors||video?Visibility.Collapsed:Visibility.Visible;
+        StoryPanel.Visibility=story?Visibility.Visible:Visibility.Collapsed;
+        StoryPanel.Refresh();
+        RouteWorkspace.Visibility=manual||actors||video||story?Visibility.Collapsed:Visibility.Visible;
         ManualWorkspace.Visibility=manual?Visibility.Visible:Visibility.Collapsed;
         ActorsWorkspace.Visibility=actors?Visibility.Visible:Visibility.Collapsed;
         VideoWorkspace.Visibility=video?Visibility.Visible:Visibility.Collapsed;
-        _session.SetManualPreviewVisible(IsVisible&&manual);
+        _session.SetManualPreviewVisible(IsVisible&&(manual||story));
         _session.SetActorsPreviewVisible(IsVisible&&actors);
         UpdateMotionLayout();
     }
     private void RefreshPreviews()
     {
         var state=_session.SpatialPreview;
-        ActorsPanel.Refresh();
+        ActorsPanel.Refresh(); StoryPanel.Refresh();
         RouteShowPlayers.IsChecked=state.Route;ManualShowPlayers.IsChecked=state.Manual;
         var visuals=_session.RouteVisualSettings;
         ShowWorldRoute.IsChecked=visuals.Path;ShowWorldCameras.IsChecked=visuals.Cameras;
@@ -49,7 +52,7 @@ public partial class CameraMotionPage
         ManualPreview.UpdateOrbit(orbit);
         ManualPreview.Update(_manualTargetRoute,null,_session.CanEditManualFocus&&!_session.OrbitControls.CanStop,new());
         ManualPreviewNotice.Text=state.Notice+(target==null?"":" · 橙点：固定目标，左键拖动；Esc 取消");
-        _session.SetManualPreviewVisible(IsVisible&&ManualPageButton.IsChecked==true);
+        _session.SetManualPreviewVisible(IsVisible&&(ManualPageButton.IsChecked==true||StoryPageButton.IsChecked==true));
         _session.SetActorsPreviewVisible(IsVisible&&ActorsPageButton.IsChecked==true);
     }
     private void PreviewPlayersChanged(object sender,RoutedEventArgs e)

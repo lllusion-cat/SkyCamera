@@ -20,6 +20,10 @@ internal sealed class CameraHotkeyManager
     internal CameraHotkeyManager(CameraHotkeyStore store, CameraHotkeyAction[] actions)
     {
         _store=store; Actions=actions; _bindings=store.Load();
+        // 已移除的单账号机位不应继续占用按键。加载时不改写用户文件。
+        foreach (var id in new[] { "ShotRecordButton", "ShotRenameButton", "ShotDeleteButton", "ShotSwitchButton",
+            "ShotResetButton", "ShotPicker.Next", "ShotPicker.Previous" })
+            _bindings.Remove(id);
         try{ValidateEffective(_bindings);}
         catch(InvalidOperationException ex){_loadError=ex.Message;_bindings=new(StringComparer.Ordinal);}
     }

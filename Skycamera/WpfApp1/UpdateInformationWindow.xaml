@@ -9,17 +9,17 @@
  <Grid Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
   <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <ui:TitleBar Title="SkyCamera · 更新信息" ShowMinimize="False" ShowMaximize="False" ForceShutdown="False"/>
-  <StackPanel Grid.Row="1" Margin="28,16,28,16">
-   <TextBlock x:Name="UpdateVersionText" FontSize="24" FontWeight="SemiBold"/>
-   <TextBlock Text="每个版本首次启动时显示一次，之后可在“设置 → 更新信息”查看。" Style="{StaticResource SecondaryText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+  <StackPanel Grid.Row="1" Margin="24,16,24,16">
+   <TextBlock x:Name="UpdateVersionText" FontSize="28" FontWeight="SemiBold"/>
+   <TextBlock Text="每个版本首次启动时显示一次，之后可在“设置 → 更新信息”查看。" Style="{StaticResource SecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
   </StackPanel>
-  <ScrollViewer x:Name="UpdateScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="28,0,28,16">
+  <ScrollViewer x:Name="UpdateScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="24,0,24,16">
    <TextBlock x:Name="UpdateLogText" TextWrapping="Wrap" FontSize="14" LineHeight="26" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
   </ScrollViewer>
-  <Border Grid.Row="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="28,16">
+  <Border Grid.Row="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="24,12">
    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <TextBlock x:Name="UpdateSaveNotice" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,0,12,0"/>
-    <ui:Button x:Name="CloseUpdateButton" Grid.Column="1" Content="知道了" IsCancel="True" IsDefault="True" Click="CloseClick" Appearance="Primary" Margin="0"/>
+    <ui:Button x:Name="CloseUpdateButton" Grid.Column="1" Content="关闭更新信息" IsCancel="True" IsDefault="True" Click="CloseClick" Appearance="Primary" Margin="0"/>
    </Grid>
   </Border>
  </Grid>

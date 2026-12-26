@@ -17,6 +17,7 @@ public partial class CameraMotionPage
         ("Orbit", "定距环绕", OrbitTile, OrbitOptionsButton, OrbitOptions),
         ("Players", "人物追踪", PlayersTile, PlayersOptionsButton, PlayersOptions),
         ("Focus", "固定点注视", FocusTile, FocusOptionsButton, FocusOptions),
+        ("Follow", "跟随拍摄", FollowTile, FollowOptionsButton, FollowOptions),
         ("Movement", "平滑移动", MovementTile, MovementOptionsButton, MovementOptions),
         ("Cinematic", "电影转向模式", CinematicTile, CinematicOptionsButton, CinematicOptions),
         ("Breathing", "呼吸感晃动", BreathingTile, BreathingOptionsButton, BreathingOptions),
@@ -94,7 +95,7 @@ public partial class CameraMotionPage
     private void MotionVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!IsVisible && MotionOptionsPopup != null) MotionOptionsPopup.IsOpen = false;
-        if(ManualPageButton!=null)_session.SetManualPreviewVisible(IsVisible&&ManualPageButton.IsChecked==true);
+        if(ManualPageButton!=null)_session.SetManualPreviewVisible(IsVisible&&(ManualPageButton.IsChecked==true||StoryPageButton?.IsChecked==true));
         if(ActorsPageButton!=null)_session.SetActorsPreviewVisible(IsVisible&&ActorsPageButton.IsChecked==true);
     }
 }

@@ -20,28 +20,28 @@
     <Setter Property="FontSize" Value="14"/>
    </Style>
    <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-    <Setter Property="Padding" Value="14,8"/>
+    <Setter Property="Padding" Value="12,8"/>
     <Setter Property="Margin" Value="0,0,8,8"/>
     <Setter Property="MinHeight" Value="36"/>
    </Style>
    <Style TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
-    <Setter Property="Padding" Value="14,8"/>
+    <Setter Property="Padding" Value="12,8"/>
     <Setter Property="Margin" Value="0,0,8,8"/>
     <Setter Property="MinHeight" Value="36"/>
    </Style>
    <Style TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
-    <Setter Property="Padding" Value="9,7"/>
+    <Setter Property="Padding" Value="8,4"/>
     <Setter Property="Margin" Value="0,0,8,8"/>
     <Setter Property="MinHeight" Value="36"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
    </Style>
    <Style TargetType="ui:TextBox" BasedOn="{StaticResource DefaultUiTextBoxStyle}">
-    <Setter Property="Padding" Value="9,7"/>
+    <Setter Property="Padding" Value="8,4"/>
     <Setter Property="Margin" Value="0,0,8,8"/>
     <Setter Property="MinHeight" Value="36"/>
    </Style>
    <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
-    <Setter Property="Margin" Value="0,5,0,8"/>
+    <Setter Property="Margin" Value="0,4,0,8"/>
    </Style>
    <Style TargetType="DataGrid" BasedOn="{StaticResource DefaultDataGridStyle}">
     <Setter Property="AutoGenerateColumns" Value="False"/>
@@ -65,19 +65,19 @@
       <Path x:Name="Chevron" Data="M 0,0 L 4,3 L 8,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="OptionsBorder" Property="Background" Value="#10000000"/></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter TargetName="OptionsBorder" Property="Background" Value="#20000000"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chevron" Property="Stroke" Value="#2563EB"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="OptionsBorder" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="OptionsBorder" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource TextFillColorPrimaryBrush}"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
    </Style>
    <Style x:Key="FeatureStateButtonStyle" TargetType="local:FeatureStateButton">
     <Setter Property="Width" Value="100"/><Setter Property="Height" Value="70"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="Padding" Value="5"/><Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="FontSize" Value="13"/>
-    <Setter Property="Background" Value="#E5E7EB"/><Setter Property="Foreground" Value="#252A31"/>
-    <Setter Property="BorderBrush" Value="#9CA3AF"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="4"/><Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/><Setter Property="BorderThickness" Value="1"/>
     <Setter Property="ToolTip" Value="点击启用或关闭此功能；下方文字显示实际应用状态。"/>
     <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
     <Setter Property="AutomationProperties.ItemStatus" Value="{Binding StateText, RelativeSource={RelativeSource Self}}"/>
@@ -86,40 +86,44 @@
      <Setter.Value><ControlTemplate TargetType="local:FeatureStateButton">
       <Border x:Name="StateBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
        <StackPanel VerticalAlignment="Center" IsHitTestVisible="False">
-        <ContentPresenter HorizontalAlignment="Center" RecognizesAccessKey="True"/>
-        <TextBlock Text="{Binding StateText, RelativeSource={RelativeSource TemplatedParent}}" FontSize="10" FontWeight="Normal" Margin="0,5,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center"><ContentPresenter RecognizesAccessKey="True"/></Viewbox>
+        <TextBlock x:Name="StateLabel" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding StateText, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" FontWeight="Normal" Margin="0,4,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
       </Border>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="StateBorder" Property="BorderThickness" Value="2"/></Trigger>
-       <Trigger Property="IsPressed" Value="True"><Setter TargetName="StateBorder" Property="BorderThickness" Value="2"/></Trigger>
-       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="StateBorder" Property="BorderThickness" Value="2"/><Setter TargetName="StateBorder" Property="BorderBrush" Value="#2563EB"/></Trigger>
+       <Trigger Property="IsActive" Value="True"><Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/></Trigger>
+       <Trigger Property="HasError" Value="True"><Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="StateBorder" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="StateBorder" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="StateBorder" Property="BorderThickness" Value="2"/><Setter TargetName="StateBorder" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate></Setter.Value>
     </Setter>
     <Style.Triggers>
-     <Trigger Property="IsChecked" Value="True"><Setter Property="Background" Value="#DCFCE7"/><Setter Property="Foreground" Value="#143A24"/><Setter Property="BorderBrush" Value="#27854A"/></Trigger>
-     <Trigger Property="IsActive" Value="True"><Setter Property="Background" Value="#DCFCE7"/><Setter Property="Foreground" Value="#143A24"/><Setter Property="BorderBrush" Value="#27854A"/></Trigger>
-     <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsEnabled" Value="False"/><Condition Property="IsActive" Value="False"/></MultiTrigger.Conditions><Setter Property="Background" Value="#E5E7EB"/><Setter Property="Foreground" Value="#252A31"/><Setter Property="BorderBrush" Value="#9CA3AF"/></MultiTrigger>
-     <Trigger Property="HasError" Value="True"><Setter Property="Background" Value="#E5E7EB"/><Setter Property="Foreground" Value="#252A31"/><Setter Property="BorderBrush" Value="#9CA3AF"/></Trigger>
+     <!-- 只有控制器确认生效才显示成功色，等待和失败状态仍使用文字说明。 -->
+     <Trigger Property="IsChecked" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource TextFillColorSecondaryBrush}"/></Trigger>
+     <Trigger Property="IsActive" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorSuccessBrush}"/></Trigger>
+     <Trigger Property="HasError" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
     </Style.Triggers>
    </Style>
    <Style x:Key="FeatureSplitButtonStyle" TargetType="local:FeatureStateButton" BasedOn="{StaticResource FeatureStateButtonStyle}">
     <Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="Auto"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalAlignment" Value="Stretch"/>
-    <Setter Property="Padding" Value="4,2"/>
+    <Setter Property="Padding" Value="4,0"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="local:FeatureStateButton">
      <Border x:Name="SplitBody" Background="Transparent" CornerRadius="7,7,0,0" Padding="{TemplateBinding Padding}">
       <StackPanel VerticalAlignment="Center" IsHitTestVisible="False">
-       <ContentPresenter HorizontalAlignment="Center" RecognizesAccessKey="True"/>
-       <TextBlock Text="{Binding StateText, RelativeSource={RelativeSource TemplatedParent}}" FontSize="10" FontWeight="Normal" Margin="0,3,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+       <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center"><ContentPresenter RecognizesAccessKey="True"/></Viewbox>
+       <TextBlock x:Name="StateLabel" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding StateText, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" FontWeight="Normal" Margin="0,4,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SplitBody" Property="Background" Value="#10000000"/></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter TargetName="SplitBody" Property="Background" Value="#20000000"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SplitBody" Property="BorderBrush" Value="#2563EB"/><Setter TargetName="SplitBody" Property="BorderThickness" Value="1"/></Trigger>
+      <Trigger Property="IsActive" Value="True"><Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/></Trigger>
+      <Trigger Property="HasError" Value="True"><Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SplitBody" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="SplitBody" Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SplitBody" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/><Setter TargetName="SplitBody" Property="BorderThickness" Value="1"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
    </Style>
@@ -128,13 +132,27 @@
     <Setter Property="CornerRadius" Value="8"/><Setter Property="BorderThickness" Value="1"/>
     <Setter Property="UseLayoutRounding" Value="True"/><Setter Property="SnapsToDevicePixels" Value="True"/>
    </Style>
+   <Thickness x:Key="CameraPageMargin">24,16,24,24</Thickness>
+   <Style x:Key="CameraPageTitle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Margin" Value="0,0,0,16"/>
+   </Style>
+   <Style x:Key="CameraSectionTitle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Margin" Value="0,0,0,12"/>
+   </Style>
+   <Style x:Key="CameraStatusArea" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="0,1,0,0"/>
+    <Setter Property="Padding" Value="0,12,0,0"/><Setter Property="Margin" Value="0,4,0,12"/>
+   </Style>
    <Style x:Key="SurfaceCard" TargetType="Border">
     <Setter Property="Margin" Value="0,0,0,16"/>
     <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="8"/>
-    <Setter Property="Padding" Value="20"/>
+    <Setter Property="Padding" Value="16,14"/>
    </Style>
    <Style x:Key="SecondaryText" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>

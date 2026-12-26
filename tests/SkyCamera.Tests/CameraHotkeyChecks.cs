@@ -21,6 +21,13 @@ internal static partial class Program
         foreach(var reserved in new[]{new CameraKeyChord(27,0),new(16,1),new(91,0),new(115,2),new(9,2),new(46,3),new(65,8)})
             Reject(()=>unit.Set("one",reserved),"reserved camera, modifier and operating-system chords are rejected");
         unit.Set("one",null);Check(unit.Bindings.Count==0&&store.Load().Count==0,"clearing one shortcut also removes the persisted binding");
+        var previous=new CameraHotkeyStore(Path.Combine(root,"previous.json"));
+        previous.Save(new Dictionary<string,CameraKeyChord>{{"ShotPicker.Next",chord},{"one",new(80,1)}});
+        var migrated=new CameraHotkeyManager(previous,unit.Actions);
+        Check(migrated.Bindings.Count==1 && migrated.Bindings.ContainsKey("one") && previous.Load().Count==2,
+            "old monitor shortcuts release keys without modifying the saved configuration on load");
+        migrated.Set("two",chord);
+        Check(migrated.Execute(chord),"a retired camera shortcut can be assigned to an existing action");
         string malformed=Path.Combine(root,"bad.json");File.WriteAllText(malformed,"not-json");var bad=new CameraHotkeyStore(malformed);
         Check(bad.Load().Count==0&&bad.Error.Length>0,"corrupt shortcut settings fail closed with no active bindings");
         Reject(()=>bad.Save(new Dictionary<string,CameraKeyChord>()),"unreadable shortcut settings cannot be silently overwritten");
@@ -48,7 +55,7 @@ internal static partial class Program
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraSettingsPage));await Task.Delay(80);
         var settings=All<CameraSettingsPage>(window).Single();
         var groups=(StackPanel)settings.FindName("HotkeyGroups");
-        Check(groups.Children.Count==9&&window.Hotkeys.Actions.Select(a=>a.Id).Distinct().Count()==window.Hotkeys.Actions.Length
+        Check(groups.Children.Count==8&&window.Hotkeys.Actions.Select(a=>a.Id).Distinct().Count()==window.Hotkeys.Actions.Length
             &&window.Hotkeys.Bindings.Count==0,"settings groups every shortcut once with all bindings initially empty");
         Check(window.Hotkeys.Actions.Any(a=>a.Id=="RotationSmoothSwitch")&&window.Hotkeys.Actions.Any(a=>a.Id=="RotationStrengthSlider.Increase")
             &&window.Hotkeys.Actions.Any(a=>a.Id=="FocusHighlightSwitch")&&window.Hotkeys.Actions.Any(a=>a.Id=="FocusDistanceSlider.Decrease")
@@ -112,24 +119,24 @@ internal static partial class Program
         ThemeSettings.Set(ThemeChoice.Dark);window.Width=window.MinWidth;window.Height=window.MinHeight;
         first.BringIntoView();await Task.Delay(90);Render(window,"hotkeys-settings-small-dark");
         Check(field.ActualWidth>=160&&All<Button>(first).Where(b=>b.Tag!=null).All(b=>b.ActualWidth>=35),"capture fields and clear buttons remain usable at minimum window width");
-        Check(window.Hotkeys.Actions.Single(a=>a.Id=="RecordingSwitch").Group=="画面表现"
-            && window.Hotkeys.Actions.Single(a=>a.Id=="RecordingSwitch").Name=="内录优化"
-            && window.Hotkeys.Actions.Single(a=>a.Id=="RecordingFpsPicker.Next").Group=="画面表现",
+        Check(window.Hotkeys.Actions.Single(a=>a.Id=="GameFpsSwitch").Group=="画面表现"
+            && window.Hotkeys.Actions.Single(a=>a.Id=="GameFpsSwitch").Name=="帧率优化"
+            && window.Hotkeys.Actions.Single(a=>a.Id=="GameFpsPicker.Next").Group=="画面表现",
             "migrated recording actions keep their stable IDs in the display settings group");
-        settings.ApplyHotkey("RecordingSwitch",new(79,1));
-        settings.ApplyHotkey("RecordingFpsPicker.Next",new(80,1));
+        settings.ApplyHotkey("GameFpsSwitch",new(79,1));
+        settings.ApplyHotkey("GameFpsPicker.Next",new(80,1));
         Check(window.Hotkeys.Execute(new(79,1)),"recording hotkey activates the cached display control from settings");
         await Wait(()=>native.RecordingEnabled);
         Check(window.Hotkeys.Execute(new(80,1)),"recording rate hotkey selects the next encoder rate on display");
         await Wait(()=>native.RecordingFps==144);
-        Check(store.Load()["RecordingSwitch"]==new CameraKeyChord(79,1)
-            &&store.Load()["RecordingFpsPicker.Next"]==new CameraKeyChord(80,1),
+        Check(store.Load()["GameFpsSwitch"]==new CameraKeyChord(79,1)
+            &&store.Load()["GameFpsPicker.Next"]==new CameraKeyChord(80,1),
             "existing recording shortcut IDs survive page and label changes on disk");
         string[] addedIds={"RouteUndoButton","RouteRedoButton","OrbitSwitch","OrbitRadiusInput.Increase",
             "SkatingSwitch","HeadingSwitch","UprightSwitch","PhotoQualitySwitch","RepairStrengthSlider.Increase",
-            "ProfessionalSwitch","HueWheel.Increase","ReShadeSaturation.Decrease","SubjectLock","ShotSwitchButton"};
+            "ProfessionalSwitch","HueWheel.Increase","ReShadeSaturation.Decrease","SubjectLock"};
         Check(addedIds.All(id=>window.Hotkeys.Actions.Any(a=>a.Id==id)),
-            "shortcut catalog includes history, skating children, orbit, filters, professional color, ReShade, backdrop and monitor");
+            "shortcut catalog includes history, skating children, orbit, filters, professional color, ReShade, and backdrop");
         Check(!window.Hotkeys.Actions.Any(a=>a.Id.StartsWith("Dlss5")||a.Id is "ReShadeInstallButton" or "ReShadeDeployButton"),
             "keyboard catalog leaves deployment and installation behind their explicit UI confirmations");
         var search=(TextBox)settings.FindName("HotkeySearch");
@@ -144,8 +151,8 @@ internal static partial class Program
             &&((TextBlock)settings.FindName("HotkeySearchStatus")).Text.Contains("0 /"),"empty search results have a readable count");
         search.Text="";
         Check(groups.Children.OfType<Expander>().All(g=>g.Visibility==Visibility.Visible),"clearing search restores all shortcut groups");
-        settings.ApplyHotkey("ShotRecordButton",new(87,1));
-        Check(!window.Hotkeys.Execute(new(87,1)),"monitor shortcut cannot bypass the disabled experimental monitor entry");
+        Check(!window.Hotkeys.Actions.Any(a=>a.Id.StartsWith("Shot",StringComparison.Ordinal)),
+            "retired single-camera actions cannot be assigned or invoked");
         var skatingKey=new CameraKeyChord(81,1);var headingKey=new CameraKeyChord(82,1);
         settings.ApplyHotkey("SkatingSwitch",skatingKey);settings.ApplyHotkey("HeadingSwitch",headingKey);
         Check(!window.Hotkeys.Execute(headingKey),"collapsed skating options still enforce their parent prerequisite");

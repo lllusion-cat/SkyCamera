@@ -79,6 +79,21 @@ fps_allowed:
     mov [r11+72], rax
     mov [r11+48], edx
     mov [r11+40], r10d
+    ; 每段录像冻结自己的时长。关闭开关或调整档位只影响下一段。
+    mov eax, [r11+116]
+    cmp eax, 3600
+    je fps_duration
+    cmp eax, 7200
+    je fps_duration
+    cmp eax, 10800
+    je fps_duration
+    cmp eax, 21600
+    je fps_duration
+    cmp eax, 43200
+    je fps_duration
+    xor eax, eax
+fps_duration:
+    mov [r11+120], eax
     mov [r11+32], rdi
     mov dword ptr [r11+68], 0
     inc dword ptr [r11+56]
@@ -349,4 +364,99 @@ result_done:
     db 0ffh,25h,0,0,0,0
     dq 1111222233343332h
 record_result ENDP
+
+; 验证当前录制对象与本地角色，不写原生全局时长，也不改游戏计时器。
+; RAX 返回本段秒数的地址；未接管时返回原生上限地址。
+duration_source PROC
+    mov rax, 1111222233344443h
+    mov r11, 1111222233334444h
+    cmp [r11+32], rdi
+    jne duration_return
+    cmp dword ptr [r11+44], 1
+    jne duration_return
+    mov rax, 1111222233335555h
+    cmp [rax], rsi
+    jne duration_native
+    cmp [r11+8], rsi
+    jne duration_native
+    mov rax, [rsi+330h]
+    test rax, rax
+    jz duration_native
+    add rax, 30h
+    cmp [r11+16], rax
+    jne duration_native
+    mov rax, [rsi+1c0h]
+    cmp [r11+24], rax
+    jne duration_native
+    mov eax, [r11+120]
+    cmp eax, 3600
+    je duration_custom
+    cmp eax, 7200
+    je duration_custom
+    cmp eax, 10800
+    je duration_custom
+    cmp eax, 21600
+    je duration_custom
+    cmp eax, 43200
+    je duration_custom
+duration_native:
+    mov rax, 1111222233344443h
+duration_return:
+    ret
+duration_custom:
+    ; 独立浮点槽供三处原生读取共用，保留 XMM 上半部分的原生语义。
+    vcvtsi2ss xmm15, xmm15, eax
+    vmovss dword ptr [r11+124], xmm15
+    lea rax, [r11+124]
+    ret
+duration_source ENDP
+
+record_duration PROC
+    push rax
+    push r11
+    sub rsp, 18h
+    vmovdqu xmmword ptr [rsp], xmm15
+    call duration_source
+    vucomiss xmm0, dword ptr [rax]
+    vmovdqu xmm15, xmmword ptr [rsp]
+    lea rsp, [rsp+18h]
+    pop r11
+    pop rax
+    db 0ffh,25h,0,0,0,0
+    dq 1111222233345554h
+record_duration ENDP
+
+record_progress PROC
+    pushfq
+    push rax
+    push r11
+    sub rsp, 10h
+    vmovdqu xmmword ptr [rsp], xmm15
+    call duration_source
+    vmovss xmm2, dword ptr [rax]
+    vmovdqu xmm15, xmmword ptr [rsp]
+    add rsp, 10h
+    pop r11
+    pop rax
+    popfq
+    db 0ffh,25h,0,0,0,0
+    dq 1111222233346665h
+record_progress ENDP
+
+record_saving PROC
+    pushfq
+    push rax
+    push r11
+    sub rsp, 10h
+    vmovdqu xmmword ptr [rsp], xmm15
+    call duration_source
+    vmovss xmm1, dword ptr [rax]
+    vmovdqu xmm15, xmmword ptr [rsp]
+    add rsp, 10h
+    pop r11
+    pop rax
+    popfq
+    db 0ffh,25h,0,0,0,0
+    dq 1111222233347776h
+record_saving ENDP
 END

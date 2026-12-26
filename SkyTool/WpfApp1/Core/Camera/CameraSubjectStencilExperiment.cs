@@ -19,6 +19,9 @@ internal sealed class CameraSubjectStencilExperiment : IDisposable
     private (ScenePlayerEntry Row,long State,long Avatar,int Slot)[] members=Array.Empty<(ScenePlayerEntry,long,long,int)>();
     private readonly Dictionary<string,long> groups=new();
     private CameraSubjectCoverageObservation coverage;
+    // 看书道具尚未实机确认；普通发布只使用原人物遮罩。
+    internal static bool IncludeExperimentalProps => false;
+    private CameraSubjectPropStencil props;
     private byte[] patch;
     private bool attempted,installed,everInstalled,disposed;
     private long State=>cave+CameraSubjectNativeCode.CodeBytes;
@@ -65,6 +68,9 @@ internal sealed class CameraSubjectStencilExperiment : IDisposable
             members=prepared.ToArray();selection=publication;
             memory.Write(selection+12,BitConverter.GetBytes(1));
             if(coverage==null){coverage=new(target);coverage.Install(selection);}else coverage.Select(selection);
+            if(IncludeExperimentalProps){
+                if(props==null){props=new(target);props.Install(selection);}else props.Select(selection);
+            }
             memory.Write(State,BitConverter.GetBytes(selection));
         }catch{Disarm();throw;}
     }
@@ -123,12 +129,12 @@ internal sealed class CameraSubjectStencilExperiment : IDisposable
         memory.Write(selection+96,BitConverter.GetBytes(1));
         owner=t;
     }
-    internal void Disarm(){coverage?.Disarm();if(cave!=0&&!disposed&&!memory.HasExited){
+    internal void Disarm(){props?.Disarm();coverage?.Disarm();if(cave!=0&&!disposed&&!memory.HasExited){
         memory.Write(State,BitConverter.GetBytes(0L));
         foreach(long group in groups.Values)memory.Write(group+12,BitConverter.GetBytes(0));
         foreach(long record in selections.Values)memory.Write(record+96,BitConverter.GetBytes(0));
     }}
-    internal object ReadCoverage()=>coverage?.Read();
+    internal object ReadCoverage()=>new{Avatar=coverage?.Read(),Props=props?.Read()};
     internal (int Calls,int Selected,int Rejected) Read()
     {
         if(!installed||disposed)throw new InvalidOperationException("人物遮罩实验未启动。");
@@ -155,6 +161,7 @@ internal sealed class CameraSubjectStencilExperiment : IDisposable
     public void Dispose()
     {
         if(disposed)return;
+        props?.Dispose();
         coverage?.Dispose();
         if(cave!=0&&!memory.HasExited){
             Disarm();

@@ -64,12 +64,11 @@ public partial class DisplayPage : Page
             GameFpsSwitch.IsActive = state.CanEdit && state.Enabled;
             GameFpsPicker.SelectedIndex = Array.IndexOf(CameraRecordingRates.Values, state.Target);
             GameFpsPicker.IsEnabled = state.CanEdit;
-            var recording = _session.RecordingFrameRate;
-            RecordingSwitch.IsChecked = recording.Enabled;
-            RecordingSwitch.IsEnabled = recording.CanEdit;
-            RecordingSwitch.IsActive = recording.CanEdit && recording.Enabled;
-            RecordingFpsPicker.SelectedIndex = Array.IndexOf(CameraRecordingRates.Values, recording.Target);
-            RecordingFpsPicker.IsEnabled = recording.CanEdit;
+            var duration = _session.RecordingDuration;
+            RecordingDurationSwitch.IsChecked = duration.Enabled;
+            RecordingDurationSwitch.IsEnabled = duration.CanEdit;
+            RecordingDurationPicker.SelectedIndex = Array.IndexOf(CameraRecordingDurations.Hours, duration.Hours);
+            RecordingDurationPicker.IsEnabled = duration.CanEdit && duration.Enabled;
             StatusText.Text = state.Status;
             var settings = _session.ReShadeSettings;
             var connection = _session.ReShadeConnection;
@@ -102,18 +101,18 @@ public partial class DisplayPage : Page
     private void SubjectColorChanged(object sender,SelectionChangedEventArgs e){if(!_updating&&SubjectColorPicker.SelectedIndex>=0)_session.SetSubjectColor((CameraSubjectColor)SubjectColorPicker.SelectedIndex);}
     private void SubjectOutlineChanged(object sender,SelectionChangedEventArgs e){if(!_updating&&SubjectOutlinePicker.SelectedIndex>=0)_session.SetSubjectOutline((CameraSubjectOutline)SubjectOutlinePicker.SelectedIndex);}
     private void SubjectRenderChanged(object sender,RoutedEventArgs e){if(!_updating)_session.SetSubjectEnabled(SubjectRenderButton.IsChecked==true);}
-    private void RecordingChanged(object sender, RoutedEventArgs e)
-    {
-        if (!_updating) _session.SetRecordingEnabled(RecordingSwitch.IsChecked == true);
-    }
-    private void RecordingFpsChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_updating && RecordingFpsPicker.SelectedIndex >= 0)
-            _session.SetRecordingFrameRate(CameraRecordingRates.Values[RecordingFpsPicker.SelectedIndex]);
-    }
     private void GameFpsChanged(object sender, RoutedEventArgs e)
     {
         if (!_updating) _session.SetGameFrameRateEnabled(GameFpsSwitch.IsChecked == true);
+    }
+    private void RecordingDurationChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_updating) _session.SetRecordingDurationEnabled(RecordingDurationSwitch.IsChecked == true);
+    }
+    private void RecordingDurationSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_updating && RecordingDurationPicker.SelectedIndex >= 0)
+            _session.SetRecordingDurationHours(CameraRecordingDurations.Hours[RecordingDurationPicker.SelectedIndex]);
     }
     private async void PhotoSceneChanged(object sender, RoutedEventArgs e)
     {
@@ -197,7 +196,7 @@ public partial class DisplayPage : Page
     }
     private void DisplayOptionsClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string feature } || feature is not ("PhotoScene" or "GameFps" or "Recording")) return;
+        if (sender is not Button { Tag: string feature } || feature is not ("PhotoScene" or "GameFps")) return;
         if (DisplayOptionsPopup.IsOpen && _selectedOptions == feature)
         {
             DisplayOptionsPopup.IsOpen = false;
@@ -206,11 +205,10 @@ public partial class DisplayPage : Page
         DisplayOptionsPopup.IsOpen = false;
         _selectedOptions = feature;
         _optionsTarget = _session.CurrentTarget;
-        DisplayOptionsPopup.PlacementTarget = feature switch { "PhotoScene" => PhotoSceneTile, "GameFps" => GameFpsTile, _ => RecordingTile };
+        DisplayOptionsPopup.PlacementTarget = feature switch { "PhotoScene" => PhotoSceneTile, _ => GameFpsTile };
         DisplayOptionsCard.Width = Math.Min(380, Math.Max(240, ActualWidth - 56));
         PhotoSceneOptions.Visibility = feature == "PhotoScene" ? Visibility.Visible : Visibility.Collapsed;
         GameFpsOptions.Visibility = feature == "GameFps" ? Visibility.Visible : Visibility.Collapsed;
-        RecordingOptions.Visibility = feature == "Recording" ? Visibility.Visible : Visibility.Collapsed;
         DisplayOptionsScroll.ScrollToTop();
         DisplayOptionsPopup.IsOpen = true;
         System.Windows.Automation.AutomationProperties.SetHelpText((Button)sender, "配置菜单已展开；点击外部收起");
@@ -219,13 +217,12 @@ public partial class DisplayPage : Page
     {
         System.Windows.Automation.AutomationProperties.SetHelpText(PhotoSceneOptionsButton, "配置菜单已收起");
         System.Windows.Automation.AutomationProperties.SetHelpText(GameFpsOptionsButton, "配置菜单已收起");
-        System.Windows.Automation.AutomationProperties.SetHelpText(RecordingOptionsButton, "配置菜单已收起");
     }
     private void DisplayOptionsKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
         DisplayOptionsPopup.IsOpen = false;
-        (_selectedOptions switch { "PhotoScene" => PhotoSceneOptionsButton, "GameFps" => GameFpsOptionsButton, _ => RecordingOptionsButton }).Focus();
+        (_selectedOptions switch { "PhotoScene" => PhotoSceneOptionsButton, _ => GameFpsOptionsButton }).Focus();
         e.Handled = true;
     }
     private void DisplayVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)

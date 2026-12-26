@@ -34,6 +34,13 @@ internal static partial class Program
         Check(!button.IsEnabled && button.IsChecked != true, "skating starts disabled until the selected account is injected");
         ((FeatureStateButton)session.FindName("InjectionSwitch")).IsChecked = true;
         await Wait(() => button.IsEnabled);
+        var fpv = (FeatureStateButton)page.FindName("FpvSwitch");
+        Check(!fpv.IsEnabled && fpv.IsChecked != true && !session.FpvRequested, "FPV remains unavailable even after injection completes");
+        session.SetFpvFlight(true);
+        fpv.IsChecked = true;
+        await Task.Delay(150);
+        Check(!session.FpvRequested && fpv.IsChecked != true && !native.Rotation.FpvFlight && !native.Rotation.Enabled && !native.SkatingRequested,
+            "disabled FPV rejects both direct and routed activation without starting a rotation hook");
         ClickFeature(button); await Wait(() => native.SkatingRequested);
         Check(button.IsChecked == true && !button.IsActive, "request reaches the controller while waiting for the native emote");
         Check(heading.IsEnabled, "the direction option becomes available after enabling skating");
@@ -63,7 +70,7 @@ internal static partial class Program
         navigation.Navigate(typeof(DisplayPage)); await Task.Delay(80);
         Check(!options.IsOpen,"leaving the action page closes its options popup");
         Check(native.SkatingRequested, "navigating away never stops a running account's skating controller");
-        session.Select(second); Check(!session.ActionOptimization.Requested, "another account starts with skating off");
+        session.Select(second); Check(!session.FpvRequested, "new account FPV defaults off"); Check(!session.ActionOptimization.Requested, "another account starts with skating off");
         Check(!session.ActionOptimization.UprightRequested, "another account starts with upright off");
         Check(!session.ActionOptimization.HeadingRequested, "another account also starts with heading off");
         session.Select(first); Check(session.ActionOptimization.UprightRequested, "returning preserves upright for the first account"); Check(session.ActionOptimization.HeadingRequested, "returning preserves the first account heading setting"); Check(session.ActionOptimization.Requested, "returning preserves the first account's skating request");
@@ -74,6 +81,8 @@ internal static partial class Program
         session.Select(second);
         Check(!options.IsOpen,"account switch closes the previous account action menu");
         session.Select(first);
+        Check(!session.FpvRequested && !fpv.IsEnabled && !native.Rotation.FpvFlight && !native.Rotation.Enabled,
+            "account switching cannot reactivate suspended FPV");
         ClickFeature(heading); await Wait(() => !native.SkatingHeadingRequested && !heading.IsActive);
         Check(native.SkatingUprightRequested && upright.IsActive, "turning heading off retains upright");
         ClickFeature(upright); await Wait(() => !native.SkatingUprightRequested && !upright.IsActive);

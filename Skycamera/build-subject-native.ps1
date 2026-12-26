@@ -1,4 +1,4 @@
-param([string]$Compiler)
+param([string]$Compiler,[string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $cameraRoot = Join-Path $PSScriptRoot '../SkyTool/WpfApp1/Core/Camera'
 if (!$Compiler) {
@@ -6,7 +6,7 @@ if (!$Compiler) {
         Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (!$Compiler) { throw 'MSVC x64 compiler is required to regenerate the native renderer helper.' }
-$cameraBuild = Join-Path $PSScriptRoot '../diagnostics/sky-camera'
+$cameraBuild = if($OutputDirectory){[IO.Path]::GetFullPath($OutputDirectory)}else{Join-Path $PSScriptRoot '../diagnostics/sky-camera'}
 New-Item -ItemType Directory -Path $cameraBuild -Force | Out-Null
 $cameraObj = Join-Path $cameraBuild 'subject-native.obj'
 $cameraDll = Join-Path $cameraBuild 'subject-native.dll'
@@ -46,18 +46,20 @@ for ($cameraIndex=0; $cameraIndex -lt (U32 ($cameraExport+24)); $cameraIndex++) 
     $cameraSymbols[$cameraName]=(U32 ($cameraFunctions+4*$cameraOrdinal))-$cameraText.Rva
 }
 $cameraBase64=[Convert]::ToBase64String($cameraBytes,$cameraText.Raw,$cameraText.Size)
-if (512 + $cameraText.Size -gt 8192) { throw 'Native renderer helper exceeds the separate 8192-byte executable region' }
+if (512 + $cameraText.Size -gt 16384) { throw 'Native renderer helper exceeds the separate 16384-byte executable region' }
 $cameraSource=@"
 // Generated from CameraSubjectNative.cpp by Skycamera/build-subject-native.ps1.
 using System;
 namespace InfiniteEnergy.Camera;
 internal static class CameraSubjectNativeCode
 {
-    internal const int CodeBytes = 8192;
+    internal const int CodeBytes = 16384;
     internal const int Observe = $($cameraSymbols.SubjectObserve);
     internal const int Uniform = $($cameraSymbols.SubjectUniform);
     internal const int Stencil = $($cameraSymbols.SubjectStencil);
     internal const int Coverage = $($cameraSymbols.SubjectCoverage);
+    internal const int PropSelected = $($cameraSymbols.SubjectPropSelected);
+    internal const int PropUpdate = $($cameraSymbols.SubjectPropUpdate);
     internal static byte[] Bytes => Convert.FromBase64String("$cameraBase64");
 }
 "@

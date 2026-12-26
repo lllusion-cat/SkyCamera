@@ -117,6 +117,29 @@ internal sealed partial class CameraController : ICameraPlayerTrackingController
         BitConverter.GetBytes(request.Height).CopyTo(config,116);I(120,request.Soft?1:0);
         return config;
     }
+    // 8192 字节的绑定区内，手动注视、24 个轨迹段、环绕之后独立存放跟随目标。
+    internal const int FollowBindingOffset=5376;
+    private void BindFollowActor(long follow,CameraMotion motion,long context,long player,long scene)
+    {
+        var config=PlayerConfiguration(new(Player:motion.FollowActor,Height:0),context,player,scene);
+        long model=0;
+        if(motion.NeedsHeading){
+            long selected=BitConverter.ToInt64(config,48),slot=selected+0x40;
+            model=_memory.Pointer(slot+((slot>>9)&0x18));
+            if(model<0x10000 || model>0x00007FFFFFFF9000 || _memory.Pointer(model+0x53F8)!=selected)
+                throw new InvalidDataException("演员模型归属已变化，等待重新绑定。");
+            _memory.Read(model+0xA0,12);
+        }
+        EnsurePlayerData();
+        long binding=_playerData+FollowBindingOffset;
+        _memory.Write(binding,BitConverter.GetBytes(0));
+        BitConverter.GetBytes(++_followGeneration).CopyTo(config,4);
+        _memory.Write(binding,config);
+        _memory.Write(follow+16,BitConverter.GetBytes(model));
+        _memory.Write(follow+48,BitConverter.GetBytes(0));
+        _memory.Write(binding,BitConverter.GetBytes(3)); // 独立的跟随绑定，不复用追踪目标。
+        _memory.Write(follow+8,BitConverter.GetBytes(binding));
+    }
     private void PrepareRoutePlayers(CameraRoute route,long context,long player,long scene,CancellationToken token)
     {
         if(!route.Points.Any(p=>p.TargetKind==CameraRouteLook.Player))return;

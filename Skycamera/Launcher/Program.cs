@@ -16,6 +16,8 @@ internal static class Program
             var active = UpdateJson.Read<ActiveRelease>(SafePath.Under(root, "active.json"));
             if (active.Schema != 1) throw new InvalidDataException("安装协议不兼容。");
             string release = SafePath.Under(root, "releases/" + active.ReleaseId);
+            ReleaseRuntimeArtifacts.QuarantineLegacyOnnxProfiles(release, Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkySaki", "SkyCamera", "diagnostics", "legacy-onnx-profiles"));
             var manifest = ReleaseVerifier.Verify(release);
             if (manifest.ReleaseId != active.ReleaseId || manifest.Version != active.Version) throw new InvalidDataException("激活版本与文件清单不匹配。");
             var start = new ProcessStartInfo(Path.Combine(release, manifest.EntryPoint)) { UseShellExecute = true, WorkingDirectory = release };

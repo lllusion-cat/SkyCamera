@@ -91,6 +91,7 @@ extern "C" __declspec(dllexport) u64 SubjectUniform(u64 a,void* group,void* layo
 // The avatar manager owns exactly 16 render slots. A render slot's +16148
 // owner is compared to the selected live player, not to a nearby coordinate.
 #include "CameraSubjectSelectionNative.h"
+#include "CameraSubjectPropNative.h"
 extern "C" __declspec(dllexport) u32 SubjectStencil(StencilSelection* s,void* avatar,u32 original) {
     auto publication=s;
     s=nullptr;

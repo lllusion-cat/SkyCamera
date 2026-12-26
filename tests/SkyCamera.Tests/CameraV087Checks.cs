@@ -12,7 +12,7 @@ internal static class CameraV087Checks
         string file=Path.Combine(folder,"old.skyconfig");
         var curve=CameraToneCurve.Identity.Insert(430,680,out _);
         var config=new CameraUserPreferences{Filter=CameraFilter.Sketch,Aspect=CameraAspect.Square,FilterStrength=93,
-            RecordingFps=60,GameFps=165, Professional=new(){Enabled=true,Temperature=7200,Contrast=27,RedCurve=curve,HueDegrees=-70},
+            RecordingFps=60,RecordingHours=12,GameFps=165, Professional=new(){Enabled=true,Temperature=7200,Contrast=27,RedCurve=curve,HueDegrees=-70},
             Quality=new(){Enabled=true,Detail=71,RenderPercent=150,SceneResolution=true},
             RepairStrength=.42,RepairTileSize=512,RepairOverlap=12,
             ReShade=Sky.Camera.ReShade.ReShadeSettings.Preset(2,true) with { Sharpen=.75f, ApplyToCapture=false },
@@ -20,6 +20,8 @@ internal static class CameraV087Checks
             Zoom=new(true,82,160),Rotation=new(){Enabled=true,Smooth=true,Strength=85}};
         CameraConfigDocument.Create(config,"0.8.6").Write(file,"0.8.6");
         var value=CameraConfigDocument.Read(file,"0.8.7");
+        check(value.RecordingHours==12 && config.Reset(CameraConfigArea.Display).RecordingHours==1,
+            "Config persists duration preference and resets it from user settings");
         check(value.Professional.RedCurve==curve&&value.Professional.Temperature==7200&&value.Professional.Contrast==27
             &&value.Professional.HueDegrees==-70&&value.Quality.Detail==71&&value.Quality.RenderPercent==150
             &&value.Zoom.Strength==82&&value.Zoom.Rate==160&&value.Motion.MovementRate==140&&value.GameFps==165,

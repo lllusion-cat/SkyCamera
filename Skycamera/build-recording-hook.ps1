@@ -38,7 +38,7 @@ for ($recordIndex=0; $recordIndex -lt $recordSymbolCount; $recordIndex++) {
     $recordSymbols[$recordName]=U32 ($recordAt+8)
     $recordIndex += $recordBytes[$recordAt+17]
 }
-foreach ($recordName in @('record_fps','record_limit','record_stop','record_exit','record_render','record_bitrate','record_result')) {
+foreach ($recordName in @('record_fps','record_limit','record_stop','record_exit','record_render','record_bitrate','record_result','record_duration','record_progress','record_saving')) {
     if (!$recordSymbols.ContainsKey($recordName)) { throw "Missing symbol $recordName" }
 }
 $recordHex=[Convert]::ToHexString($recordBytes,$recordSection.Raw,$recordSection.Size)
@@ -49,6 +49,7 @@ namespace InfiniteEnergy.Camera;
 internal static class CameraRecordingNativeCode
 {
     internal const int Fps = $($recordSymbols.record_fps), Limit = $($recordSymbols.record_limit), Stop = $($recordSymbols.record_stop), Exit = $($recordSymbols.record_exit), Render = $($recordSymbols.record_render), Bitrate = $($recordSymbols.record_bitrate), Result = $($recordSymbols.record_result);
+    internal const int Duration = $($recordSymbols.record_duration), Progress = $($recordSymbols.record_progress), Saving = $($recordSymbols.record_saving);
     internal static byte[] Bytes => Convert.FromHexString("$recordHex");
 }
 "@

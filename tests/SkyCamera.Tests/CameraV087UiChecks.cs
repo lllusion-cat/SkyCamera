@@ -31,7 +31,7 @@ internal static partial class Program
         var other=new FakeCamera{InCamera=true,InDrone=true};
         camera.AcquireLease=_=>new FakeLease();camera.CreateController=t=>t==account?native:other;
         camera.CreateRouteStore=t=>new(t,Path.Combine(folder,"routes"));
-        camera.CreateShotStore=t=>new(t,Path.Combine(folder,"shots"));
+        
         var guide=(FrameworkElement)window.FindName("GuideCard");
         var title=(TextBlock)window.FindName("GuideTitle");
         var next=(Button)window.FindName("GuideNext");
@@ -60,10 +60,12 @@ internal static partial class Program
         camera.SetMotion(camera.MotionControls.Settings with{Cinematic=true,Smoothness=81,MovementRate=160});
         await Wait(()=>native.Professional.Temperature==8200&&native.Motion.Cinematic);
         var resetCurve=CameraToneCurve.Identity.Insert(430,680,out _);
-        camera.SetProfessional(camera.Professional with{HueDegrees=35,HslSaturation=15,RedCurve=resetCurve});
+        camera.SetShootingEffect(CameraFilter.FishEye);
+        camera.SetProfessional(camera.Professional with{HueDegrees=35,HslSaturation=15,RedCurve=resetCurve,EffectStrength=77});
         await ResetFromUserConfiguration(window,CameraConfigArea.Hsl);
         await Wait(()=>!native.Professional.HasHsl);
-        Check(camera.Professional.Enabled&&camera.Professional.Temperature==8200&&camera.Professional.RedCurve==resetCurve,
+        Check(camera.Professional.Enabled&&camera.Professional.Temperature==8200&&camera.Professional.RedCurve==resetCurve
+            &&camera.Professional.ShootingEffect==CameraFilter.FishEye,
             "migrated HSL reset runs from settings and preserves active exposure and curves");
         await ResetFromUserConfiguration(window,CameraConfigArea.RedCurve);
         await Wait(()=>!native.Professional.HasCurves);
@@ -89,8 +91,13 @@ internal static partial class Program
         camera.ResetUserConfig(CameraConfigArea.Professional);
         await Wait(()=>native.Professional.Temperature==6500&&!native.Professional.Enabled);
         Check(camera.MotionControls.Settings.Cinematic&&camera.Professional.Contrast==0
+            &&camera.Professional.ShootingEffect==CameraFilter.FishEye&&camera.Professional.EffectStrength==77
             &&ReferenceEquals(camera.Routes.Route,retainedRoute)&&camera.RouteTracks.Items.Length==retainedTracks,
             "professional reset reaches the active controller, retains motion and never deletes route data");
+        await ResetFromUserConfiguration(window,CameraConfigArea.ShootingEffects);
+        await Wait(()=>!native.Professional.HasEffect);
+        Check(camera.SelectedEffect==CameraFilter.Impact&&camera.Professional.EffectStrength==CameraFilters.DefaultStrength,
+            "shooting effect defaults clear activation and restore the independent picker and strength");
         camera.Select(second);ClickFeature((FeatureStateButton)camera.FindName("InjectionSwitch"));
         await Wait(()=>camera.InjectionActive);camera.SetMotion(camera.MotionControls.Settings with{Cinematic=true,Smoothness=67});
         await Wait(()=>other.Motion.Cinematic);

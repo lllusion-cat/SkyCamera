@@ -19,6 +19,12 @@ public partial class CameraPage
         var w=_workspace;if(w==null||w.Target!=expected||!Routes.CanEdit)return false;
         try{
             script.Validate(AppInformation.Version);
+            if(script.IsRelative){
+                if(!Routes.CanCapture){w.RouteNotice="导入相对轨迹前请先进入无人机取景并解除机位锁定。";Refresh();return false;}
+                w.RouteBusy=true;w.RouteNotice="正在读取当前无人机位置…";
+                Interlocked.Exchange(ref w.PendingRoute,new(8,"相对轨迹",w.Route,0,Script:script));
+                Refresh();return true;
+            }
             var library=RememberTrackSelection(w);
             if(library.Tracks.Length>=CameraRouteLibrary.MaximumTracks)throw new InvalidOperationException("最多保存 32 条轨迹，请先删除一条再导入。");
             var ids=script.Track.Route.Points.ToDictionary(p=>p.Id,_=>Guid.NewGuid());

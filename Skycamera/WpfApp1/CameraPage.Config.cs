@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Windows.Threading;
 using InfiniteEnergy.Camera;
 
@@ -19,19 +19,22 @@ public partial class CameraPage
         _configTimer.Tick += (_, _) => FlushConfig();
     }
     private static CameraUserPreferences Preferences(Workspace w) => new CameraUserPreferences {
-        Aspect = w.LastAspect, Filter = w.LastFilter, Guides = w.LastGuides, FilterStrength = w.FilterStrength,
-        GameFps = w.GameFps, RecordingFps = w.RecordingFps, Professional = w.Professional, Quality = w.Quality,
+        Aspect = w.LastAspect, Filter = w.LastFilter, SelectedEffect = w.LastEffect, Guides = w.LastGuides, FilterStrength = w.FilterStrength,
+        GameFps = w.GameFps, RecordingHours = w.RecordingHours, Professional = w.Professional, Quality = w.Quality,
         RepairStrength = w.ImageRepair.Strength, RepairTileSize = w.ImageRepair.TileSize, RepairOverlap = w.ImageRepair.Overlap,
         ReShade = w.ReShade?.Settings ?? w.ReShadePreferences,
-        Orbit = w.Orbit, Motion = w.Motion, Zoom = w.Zoom, Rotation = w.Rotation,
+        FlightPercent=w.FlightPercent, Orbit = w.Orbit, Motion = w.Motion, Zoom = w.Zoom, Rotation = w.Rotation,
         SubjectColor = w.SubjectRequest.Color, SubjectOutline = w.SubjectRequest.Outline
     }.Normalize();
     private void LoadPreferences(Workspace w)
     {
         var p = _savedPreferences;
-        w.LastAspect = p.Aspect; w.LastFilter = p.Filter; w.LastGuides = p.Guides; w.FilterStrength = p.FilterStrength;
-        w.GameFps = p.GameFps; w.RecordingFps = p.RecordingFps; w.Professional = p.Professional;
-        w.Quality = p.Quality; w.Orbit=p.Orbit;w.OrbitPreview=null;w.Motion = p.Motion; w.Zoom = p.Zoom; w.Rotation = p.Rotation;
+        w.LastEffect = p.SelectedEffect;
+        w.LastAspect = p.Aspect; w.LastFilter = CameraFilters.IsSpecial(p.Filter) ? CameraFilter.OldMovie : p.Filter;
+        if (CameraFilters.IsSpecial(p.Filter)) w.LastEffect = p.Filter; w.LastGuides = p.Guides; w.FilterStrength = p.FilterStrength;
+        w.GameFps = p.GameFps; w.Professional = p.Professional;
+        w.RecordingHours = p.RecordingHours; w.RecordingDurationRequested = false;
+        w.FlightPercent=p.FlightPercent; w.Quality = p.Quality; w.Orbit=p.Orbit;w.OrbitPreview=null;w.Motion = p.Motion; w.Zoom = p.Zoom; w.Rotation = p.Rotation;
         w.SubjectRequest = w.SubjectRequest with { Color = p.SubjectColor, Outline = p.SubjectOutline };
         w.ImageRepair.DisableAutomatic();
         w.ImageRepair.Strength = p.RepairStrength; w.ImageRepair.TileSize = p.RepairTileSize; w.ImageRepair.Overlap = p.RepairOverlap;
@@ -75,7 +78,7 @@ public partial class CameraPage
     internal void ResetUserConfig(CameraConfigArea area)
     {
         var w = _workspace;
-        if (w is { Stopping: true } || w is { ShotBusy: true } || w is { RouteBusy: true }
+        if (w is { Stopping: true } || w is { RouteBusy: true }
             || w is { RouteStarting: true } || w?.RouteProgress.Active == true || w!=null&&OrbitOccupies(w))
             throw new InvalidOperationException("请先停止轨迹播放并等待当前机位操作完成，再恢复默认值。");
         var value = (w == null ? _savedPreferences : Preferences(w)).Reset(area).Normalize();
@@ -84,14 +87,20 @@ public partial class CameraPage
         _configTimer.Stop(); _pendingPreferences = null; _savedPreferences = value;
         bool Includes(CameraConfigArea part) => area == CameraConfigArea.All || area == part;
         if (w != null) {
-            if (Includes(CameraConfigArea.Enhancement)) { w.Rotation = value.Rotation; w.WideAngleRequested = false; w.DroneDetachRequested = false; w.DronePoseRequested = false; }
+            if (Includes(CameraConfigArea.Enhancement)) { w.FlightPercent=value.FlightPercent; w.Rotation = value.Rotation; w.FpvRequested = false; w.WideAngleRequested = false; w.DroneDetachRequested = false; w.DronePoseRequested = false; w.IconHideRequested = false; }
             if (Includes(CameraConfigArea.Filters)) {
                 w.LastAspect = value.Aspect; w.AspectRequested = CameraAspect.Native;
                 w.LastFilter = value.Filter; w.FilterRequested = CameraFilter.None; w.FilterStrength = value.FilterStrength;
             }
-            if (Includes(CameraConfigArea.Professional)) w.Professional = value.Professional with { Guides = w.Professional.Guides };
+            if (Includes(CameraConfigArea.Professional)) w.Professional = value.Professional with { Guides = w.Professional.Guides,
+                ShootingEffect = area == CameraConfigArea.All ? CameraFilter.None : w.Professional.ShootingEffect };
+            if (Includes(CameraConfigArea.ShootingEffects)) {
+                w.LastEffect = value.SelectedEffect;
+                w.Professional = w.Professional with { ShootingEffect = CameraFilter.None, EffectStrength = value.Professional.EffectStrength };
+            }
             if (area is CameraConfigArea.Hsl or CameraConfigArea.MasterCurve or CameraConfigArea.RedCurve or CameraConfigArea.GreenCurve or CameraConfigArea.BlueCurve)
-                w.Professional = value.Professional with { Enabled = w.Professional.Enabled, Guides = w.Professional.Guides };
+                w.Professional = value.Professional with { Enabled = w.Professional.Enabled, Guides = w.Professional.Guides, ShootingEffect = w.Professional.ShootingEffect };
+            if (area == CameraConfigArea.All) w.Histogram.SetEnabled(false);
             if (Includes(CameraConfigArea.Guides)) { w.LastGuides = value.Guides; w.Professional = w.Professional with { Guides = CameraGuides.None }; }
             if (Includes(CameraConfigArea.Quality)) {
                 w.Quality = value.Quality; w.ImageRepair.DisableAutomatic();
@@ -100,8 +109,9 @@ public partial class CameraPage
             if (Includes(CameraConfigArea.Display)) {
                 ClearSubject(w,"已恢复画面表现默认值；幕布已关闭。");
                 w.SubjectRequest = w.SubjectRequest with { Color = value.SubjectColor, Outline = value.SubjectOutline };
-                w.GameFps = value.GameFps; w.RecordingFps = value.RecordingFps;
-                w.GameFpsRequested = w.RecordingRequested = false; w.Quality = w.Quality with { SceneResolution = false };
+                w.GameFps = value.GameFps;
+                w.RecordingHours = value.RecordingHours; w.RecordingDurationRequested = false;
+                w.GameFpsRequested = false; w.Quality = w.Quality with { SceneResolution = false };
                 w.ReShadePreferences = value.ReShade; w.ReShade?.Set(value.ReShade, Sky.Camera.ReShade.ReShadeCommand.Enable);
             }
             if (Includes(CameraConfigArea.Motion)) {

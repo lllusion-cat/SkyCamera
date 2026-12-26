@@ -13,7 +13,7 @@ public partial class CameraPage
             return new(player.Target.MapKey,player.X,player.Y+request.Height,player.Z);
         return w.Motion.FixedPoint?w.FocusDraft??w.FocusPoint??w.Motion.FocusTarget:null;
     }
-    private bool CanStartOrbit(Workspace w)=>CanUseDrone&&w.InDrone&&!w.DroneDetachRequested&&!w.ShotBusy&&!w.RouteBusy
+    private bool CanStartOrbit(Workspace w)=>CanUseDrone&&w.InDrone&&!w.DroneDetachRequested&&!w.RouteBusy
         &&!w.RouteStarting&&!w.RouteProgress.Active&&!OrbitOccupies(w)&&w.Controller is ICameraOrbitController
         &&OrbitTarget(w)!=null&&(w.PlayerRequest.Owner==CameraPlayerTrackOwner.Motion?w.PlayerTrackingActive:w.Focus is CameraFocusStatus.Active or CameraFocusStatus.NearTarget);
     internal (CameraOrbit Settings,bool Enabled,bool CanEnable,bool CanStart,bool CanStop,bool Busy,string Notice) OrbitControls=>_workspace is {} w
@@ -42,7 +42,7 @@ public partial class CameraPage
         try{
             if(command==1){
                 var target=OrbitTarget(w)??throw new InvalidOperationException("注视目标已失效。");
-                if(!w.InDrone||w.DroneDetachRequested||w.RouteProgress.Active||w.RouteStarting||w.ShotBusy||w.RouteBusy)
+                if(!w.InDrone||w.DroneDetachRequested||w.RouteProgress.Active||w.RouteStarting||w.RouteBusy)
                     throw new InvalidOperationException("请停止其他机位操作，进入无人机并关闭锁定无人机。");
                 controller.StartOrbit(w.Orbit,target,w.PlayerRequest.Owner==CameraPlayerTrackOwner.Motion,
                     w.PlayerRequest.Owner==CameraPlayerTrackOwner.Motion?w.PlayerRequest.Soft:w.Motion.FocusMode==CameraFocusMode.Soft,token);

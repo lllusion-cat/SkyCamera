@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace InfiniteEnergy.Camera;
@@ -19,8 +20,11 @@ internal sealed record CameraRouteScript(
 {
     internal const string FormatName="SkyCamera.Route";
     internal const int CurrentSchema=1;
+    private const int RelativeSchema=2;
+    private const string RelativeMap="@relative";
+    internal bool IsRelative=>SchemaVersion==RelativeSchema;
     internal const int MaximumBytes=2*1024*1024;
-    internal const string SharingWarning="本地人物目标按 UID 保存，不随脚本导出或导入。导入后请为所有人物追踪关键帧重新选择当前场景人物，否则无法播放。地图不同也不能播放。旧脚本可由新版读取，新版导出的脚本不能由旧版读取。";
+    internal const string SharingWarning="本地人物目标按 UID 保存，不随脚本导出或导入。导入后请为所有人物追踪关键帧重新选择当前场景人物，否则无法播放。记录地图的轨迹仅限原地图播放。旧脚本可由新版读取，新版导出的脚本不能由旧版读取。";
     private static readonly JsonSerializerOptions Options=new(){WriteIndented=true,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=32};
     internal static CameraRouteScript Create(CameraRouteTrack track,string version,bool marker,bool through,float distance)
     {
@@ -28,9 +32,41 @@ internal sealed record CameraRouteScript(
         var script=new CameraRouteScript(FormatName,CurrentSchema,version,version,portable,marker,through,distance);
         script.Validate(version);return script;
     }
+    internal CameraRouteScript Relative()
+    {
+        if(IsRelative || Track.Route.Points.Length==0)throw new InvalidDataException("相对轨迹至少需要一个原始关键帧。");
+        return Translate(-CameraRoute.V(Track.Route.Points[0].Pose),RelativeMap,RelativeSchema);
+    }
+    internal CameraRouteScript Place(CameraRigCapture anchor)
+    {
+        if(!IsRelative)throw new InvalidDataException("仅相对轨迹允许重新定位。");
+        return Translate(CameraRoute.V(anchor.Pose),anchor.Map,CurrentSchema);
+    }
+    private CameraRouteScript Translate(System.Numerics.Vector3 delta,string map,int schema)
+    {
+        var route=Track.Route;
+        var points=route.Points.Select(p=>p with{Map=map,Pose=p.Pose with{
+            X=p.Pose.X+delta.X,Y=p.Pose.Y+delta.Y,Z=p.Pose.Z+delta.Z}}).ToArray();
+        var target=route.Target is {} t?t with{Map=map,X=t.X+delta.X,Y=t.Y+delta.Y,Z=t.Z+delta.Z}:null;
+        var moved=Track with{Route=route with{Points=points,Target=target}};
+        moved.Validate();
+        return this with{SchemaVersion=schema,Track=moved};
+    }
+    // 相对文件不写地图字段。仅在内部恢复占位，沿用普通轨迹的完整校验。
+    private static void Maps(JsonNode root,bool reading)
+    {
+        if(root["Track"]?["Route"] is not JsonObject route || route["Points"] is not JsonArray points)
+            throw new InvalidDataException("相对轨迹结构无效。");
+        void Visit(JsonNode node){
+            if(node is not JsonObject item || reading && item.ContainsKey("Map"))throw new InvalidDataException("相对轨迹不能携带地图。");
+            if(reading)item["Map"]=RelativeMap;else item.Remove("Map");
+        }
+        foreach(var point in points)Visit(point);
+        if(route["Target"] is {} target)Visit(target);
+    }
     internal void Validate(string readerVersion)
     {
-        if(Format!=FormatName||SchemaVersion!=CurrentSchema)
+        if(Format!=FormatName||SchemaVersion!=CurrentSchema&&!IsRelative)
             throw new InvalidDataException("无法识别此运镜脚本格式，请使用支持该格式的新版 SkyCamera。");
         if(!Version.TryParse(readerVersion,out var reader)||!Version.TryParse(CreatedWithVersion,out var producer)
             ||!Version.TryParse(MinimumReaderVersion,out var minimum)||minimum<producer||reader<minimum)
@@ -38,12 +74,17 @@ internal sealed record CameraRouteScript(
         if(Track==null||!float.IsFinite(TargetDistance)||TargetDistance is <.1f or >200)
             throw new InvalidDataException("脚本轨迹或目标距离无效。");
         Track.Validate();
+        if(IsRelative && (Track.Route.Points.Length==0 || CameraRoute.V(Track.Route.Points[0].Pose)!=System.Numerics.Vector3.Zero
+            || Track.Route.Points.Any(p=>p.Map!=RelativeMap) || Track.Route.Target is {} t && t.Map!=RelativeMap))
+            throw new InvalidDataException("相对轨迹必须以第一帧为原点。");
     }
     internal static CameraRouteScript Read(string path,string readerVersion)
     {
         using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(stream.Length>MaximumBytes)throw new InvalidDataException("运镜脚本超过 2 MB 限制。");
-        var script=JsonSerializer.Deserialize<CameraRouteScript>(stream,Options)??throw new InvalidDataException("运镜脚本为空。");
+        var root=JsonNode.Parse(stream,documentOptions:new JsonDocumentOptions{MaxDepth=32})??throw new InvalidDataException("运镜脚本为空。");
+        if(root["SchemaVersion"]?.GetValue<int>()==RelativeSchema)Maps(root,true);
+        var script=root.Deserialize<CameraRouteScript>(Options)??throw new InvalidDataException("运镜脚本为空。");
         script.Validate(readerVersion);
         // JsonIgnore on PlayerIdentity is deliberate; never bind somebody else's
         // session identity, even when a hand-edited document attempts to include it.
@@ -59,7 +100,9 @@ internal sealed record CameraRouteScript(
         string stem=new string(Track.Name.Select(c=>invalid.Contains(c)?'_':c).ToArray()).Trim().TrimEnd('.');
         if(string.IsNullOrWhiteSpace(stem))stem="运镜轨迹";
         if(new[]{"CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"}.Contains(stem.Split('.')[0].ToUpperInvariant()))stem="_"+stem;
-        string json=JsonSerializer.Serialize(this,Options);
+        var root=JsonSerializer.SerializeToNode(this,Options);
+        if(IsRelative)Maps(root,false);
+        string json=root.ToJsonString(Options);
         if(Encoding.UTF8.GetByteCount(json)>MaximumBytes)throw new InvalidDataException("运镜脚本超过 2 MB 限制。");
         string temporary=Path.Combine(directory,".route-"+Guid.NewGuid().ToString("N")+".tmp");
         try{

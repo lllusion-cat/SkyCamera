@@ -84,7 +84,7 @@ internal static partial class Program
             "manual orbit publishes four camera models while preserving the complete path preview");
         Check(session.RouteVisualSettings==(false,false),"manual orbit world overlays are independent of keyframe world overlay choices");
         start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Wait(()=>native.OrbitStarts==1&&!session.OrbitControls.Busy);
-        Check(native.OrbitThread!=Environment.CurrentManagedThreadId&&session.OrbitControls.CanStop&&!session.Routes.CanCapture&&!session.Shots.CanOperate,
+        Check(native.OrbitThread!=Environment.CurrentManagedThreadId&&session.OrbitControls.CanStop&&!session.Routes.CanCapture,
             "orbit starts on its account worker and excludes conflicting route and shot controls");
         Check(toggle.IsChecked==true&&toggle.IsActive&&!((FrameworkElement)page.FindName("OrbitParameters")).IsEnabled,
             "active orbit shows a green tile and freezes parameters until stop");

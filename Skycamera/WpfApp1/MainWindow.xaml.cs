@@ -20,8 +20,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     internal Wpf.Ui.Controls.NavigationViewItem SettingsItem { get; }
     // Internal fixture access keeps restoration regression coverage while the
     // production entry remains blocked. There is no user preference to bypass it.
-    internal bool AllowExperimentalMonitor { get; set; }
-    private readonly DispatcherTimer _experimentalTimer=new(){Interval=TimeSpan.FromSeconds(2.5)};
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private uint? _middleTimestamp;
     private Point _middlePosition;
@@ -45,33 +43,24 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _filters = new CameraFilterPage(_camera);
         _motion = new CameraMotionPage(_camera);
         if (mediaStore != null) _motion.VideoPanel.ViewModel.MediaStore = mediaStore;
-        _monitor = new CameraMonitorPage(_camera);
+        _monitor = new CameraMonitorPage();
         InitializeHotkeys(hotkeyStore,preview);
         _pages = new() { [typeof(CameraPage)] = _camera, [typeof(DisplayPage)] = _display, [typeof(CameraFilterPage)] = _filters, [typeof(CameraMotionPage)] = _motion, [typeof(CameraMonitorPage)] = _monitor };
         _pages[typeof(CameraSettingsPage)] = _settings;
         _pages[typeof(CameraActionPage)] = _actions;
         Navigation.SetServiceProvider(new Provider(_pages));
-        Navigation.Navigating+=(_,e)=>{
-            if(!AllowExperimentalMonitor&&(e.Page is CameraMonitorPage||e.Page is Type type&&type==typeof(CameraMonitorPage))){
-                e.Cancel=true;ShowExperimentalDisabled();
-            }
-        };
         Add("相机增强", typeof(CameraPage), Wpf.Ui.Controls.SymbolRegular.Camera24);
         Add("画面表现", typeof(DisplayPage), Wpf.Ui.Controls.SymbolRegular.Desktop24);
         Add("相机滤镜", typeof(CameraFilterPage), Wpf.Ui.Controls.SymbolRegular.Color24);
         Add("运镜系统", typeof(CameraMotionPage), Wpf.Ui.Controls.SymbolRegular.Video24);
         Add("动作优化", typeof(CameraActionPage), Wpf.Ui.Controls.SymbolRegular.Person24);
         Add("机位监视窗口", typeof(CameraMonitorPage), Wpf.Ui.Controls.SymbolRegular.Desktop24);
-        var monitorItem=(Wpf.Ui.Controls.NavigationViewItem)Navigation.MenuItems[Navigation.MenuItems.Count-1]!;
-        monitorItem.PreviewMouseDown+=(_,e)=>{if(!AllowExperimentalMonitor&&e.ChangedButton==MouseButton.Left){e.Handled=true;ShowExperimentalDisabled();}};
-        monitorItem.PreviewKeyDown+=(_,e)=>{if(!AllowExperimentalMonitor&&e.Key is Key.Enter or Key.Space){e.Handled=true;ShowExperimentalDisabled();}};
         SettingsItem = new Wpf.Ui.Controls.NavigationViewItem { Content = "设置", TargetPageType = typeof(CameraSettingsPage),
             ToolTip = "设置", Icon = new Wpf.Ui.Controls.SymbolIcon(Wpf.Ui.Controls.SymbolRegular.Settings24),
             NavigationCacheMode = Wpf.Ui.Controls.NavigationCacheMode.Disabled };
         SettingsItem.PreviewMouseDown += SettingsMouseDown;
         Navigation.FooterMenuItems.Add(SettingsItem);
         _toastTimer.Tick += (_, _) => HideDroneToast();
-        _experimentalTimer.Tick+=(_,_)=>{_experimentalTimer.Stop();ExperimentalToast.Visibility=Visibility.Collapsed;};
         _camera.HiddenDroneEnabled += target => { if (!_closing && _camera.CurrentTarget == target) ShowDroneToast(); };
         _camera.StateChanged += () => {
             RefreshGuide();
@@ -84,7 +73,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (!preview) await RefreshAsync();
         };
         Closing += OnClosing;
-        Closed += (_, _) => { _closed = true; _toastTimer.Stop(); _experimentalTimer.Stop(); };
+        Closed += (_, _) => { _closed = true; _toastTimer.Stop(); };
     }
     private void SettingsMouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -112,7 +101,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _toastTimer.Stop(); DroneToast.Visibility = Visibility.Visible; _toastTimer.Start();
     }
     private void HideDroneToast() { _toastTimer.Stop(); DroneToast.Visibility = Visibility.Collapsed; }
-    private void ShowExperimentalDisabled(){_experimentalTimer.Stop();ExperimentalToast.Visibility=Visibility.Visible;_experimentalTimer.Start();}
     private void Add(string name, Type type, Wpf.Ui.Controls.SymbolRegular icon) => Navigation.MenuItems.Add(
         new Wpf.Ui.Controls.NavigationViewItem { Content = name, TargetPageType = type, ToolTip = name,
             Icon = new Wpf.Ui.Controls.SymbolIcon(icon), NavigationCacheMode = Wpf.Ui.Controls.NavigationCacheMode.Disabled });
@@ -125,11 +113,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _refreshing = true; RefreshButton.IsEnabled = false;
         try
         {
-            var previous = (ProcessPicker.SelectedItem as CameraProcessEntry)?.Identity;
             var discovered = await Task.Run(EnumerateProcesses);
             SkyCameraDebug.Record("account.discovery", discovered);
             if (_closing) return;
-            // Retain the captured identity even after exit. Refresh never selects a replacement account.
+            // 枚举期间用户仍可切换或取消选择。重新绑定前取最新选择，退出的账号也沿用原身份。
+            var previous = (ProcessPicker.SelectedItem as CameraProcessEntry)?.Identity;
             var entries = CameraProcessCatalog.RetainSelection(discovered, previous);
             int inaccessible = discovered.Count(p => p.Identity == null);
             _updating = true;

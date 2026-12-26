@@ -19,6 +19,7 @@ public partial class CameraMotionPage
         var picker=new OpenFolderDialog{Title="选择运镜脚本导出文件夹（以后沿用，可在设置修改）"};
         return picker.ShowDialog()==true?picker.FolderName:null;
     };
+    internal Func<string,MessageBoxResult> ChooseRouteMap=message=>MessageBox.Show(message,"导出运镜轨迹",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
     internal Func<string,bool> ConfirmRouteSharing=message=>MessageBox.Show(message,"运镜脚本分享提示",MessageBoxButton.OKCancel,MessageBoxImage.Warning)==MessageBoxResult.OK;
     private void RefreshRouteSharing()
     {
@@ -46,7 +47,7 @@ public partial class CameraMotionPage
             var script=await Task.Run(()=>CameraRouteScript.Read(path,AppInformation.Version));
             if(_session.CurrentTarget!=account)return;
             int missing=script.Track.Route.Points.Count(p=>p.TargetKind==CameraRouteLook.Player);
-            if(!ConfirmRouteSharing($"将导入“{script.Track.Name}”，共 {script.Track.Route.Points.Length} 个关键帧，其中 {missing} 帧需要重新指定人物。\n\n{CameraRouteScript.SharingWarning}\n\n导入后新建独立轨迹，不自动移动镜头或开始播放。"))return;
+            if(!ConfirmRouteSharing($"{(script.IsRelative?"跨地图相对轨迹：将以当前无人机位置作为第一帧，固定目标同步平移。\n":"")}将导入“{script.Track.Name}”，共 {script.Track.Route.Points.Length} 个关键帧，其中 {missing} 帧需要重新指定人物。\n\n{CameraRouteScript.SharingWarning}\n\n导入后新建独立轨迹，不自动移动镜头或开始播放。"))return;
             _session.ImportRouteScript(account,script);
         }catch(Exception ex){_session.RouteSharingNotice(account,"导入失败："+ex.Message);SkyCameraDebug.Exception("route.script-import-failed",ex);}
         finally{_sharingBusy=false;RefreshRouteSharing();}
@@ -58,7 +59,9 @@ public partial class CameraMotionPage
         _sharingBusy=true;RefreshRouteSharing();
         try{
             var script=_session.CreateRouteScript();if(script==null)return;
-            if(!ConfirmRouteSharing($"导出当前轨迹“{script.Track.Name}”及全部关键帧编辑参数。\n\n{CameraRouteScript.SharingWarning}"))return;
+            var choice=ChooseRouteMap($"导出当前轨迹“{script.Track.Name}”时，是否记录地图信息？\n\n是：保留原地图和绝对机位。\n否：以第一帧为原点，导入时对齐当前无人机，可跨地图使用。\n\n{CameraRouteScript.SharingWarning}");
+            if(_session.CurrentTarget!=account || choice is not (MessageBoxResult.Yes or MessageBoxResult.No))return;
+            if(choice==MessageBoxResult.No)script=script.Relative();
             var settings=_session.RouteExportSettings;string directory=settings.DirectoryPath;
             if(directory.Length==0){
                 var picked=PickRouteDirectory();if(picked==null)return;

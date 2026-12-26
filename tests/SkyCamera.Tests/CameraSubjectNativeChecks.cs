@@ -109,6 +109,7 @@ internal static class CameraSubjectNativeChecks
             I(groupSelection+12,0);check(selectStencil(groupSelection,avatar,7)==7&&selectStencil(groupSelection,secondAvatar,7)==7,"disabling the group stops every selected avatar atomically");I(groupSelection+12,1);
             I(groupSelection+8,17);check(selectStencil(groupSelection,avatar,7)==7,"invalid multi-person group counts cannot read beyond the fixed pointer table");I(groupSelection+8,2);
 
+            CameraSubjectPropChecks.Run(check,Alloc,module,context,subject,avatar,selection,executable);
             long coverage=Alloc(4096),coverageThunk=Alloc(4096);
             Q(coverage,selection);I(coverage+8,1);Q(coverage+32,Marshal.GetFunctionPointerForDelegate(uniformOriginal).ToInt64());Q(module+0x4868340,backend);
             I(avatar+0x11CD0,1);long stencilMaterial=avatar+6*0x1F0;

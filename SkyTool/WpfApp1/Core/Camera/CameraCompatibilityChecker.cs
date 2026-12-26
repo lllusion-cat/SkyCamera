@@ -72,6 +72,14 @@ internal sealed partial class CameraCompatibilityChecker
         else checker.ValidatePlayers();
         memory.RequireIdentity();
     }
+    internal static void RequireSubjectPropInterfaces(GameProcessIdentity target)
+    {
+        using var memory = new CompatibilityMemory(target);
+        var checker = new CameraCompatibilityChecker(memory.Module, memory.Read, memory.RequireRange,
+            ct => CameraSceneController.ValidateResources(target.ImagePath, ct));
+        checker.ValidateSubjectProps();
+        memory.RequireIdentity();
+    }
     // A new attributed parameterless check is discovered automatically. Neither
     // the admission flow nor WPF needs another feature-specific branch.
     internal CompatibilityReport Validate(string version, CancellationToken token = default,
@@ -150,16 +158,24 @@ internal sealed partial class CameraCompatibilityChecker
         long manager = P(Context() + 0x878);
         Read(manager + 0x70, 8); // No active camera is a normal state, not an ABI failure.
     }
-    [CameraInterface("motion", "无人机运镜与朝向")]
+    [CameraInterface("motion", "无人机运镜、跟随拍摄与朝向")]
     private void ValidateMotion()
     {
+        // 相对机位和镜头读取与滑冰定向相同的演员模型坐标轴。
+        Anchor(CameraSkatingController.HeadingSite, CameraSkatingController.Sites.Single(s => s.Rva == CameraSkatingController.HeadingSite).Original);
         foreach (long site in new long[] { 0x1938675, 0x1938CFD, 0x1939125 }) Anchor(site, "C578299040010000");
         foreach (long site in new long[] { 0x1938358, 0x193868C, 0x1938CEA, 0x1939112 }) Anchor(site, "C5F8298030010000");
         Anchor(0x1937FED, "C5F8298E20010000"); Anchor(0x19380E1, "C5F8299610010000"); Anchor(0x19380F3, "C5F8298600010000");
     }
-    [CameraInterface("drone", "无人机入口与拥有状态")]
+    [CameraInterface("drone", "无人机入口、拥有状态与飞行速度")]
     private void ValidateDrone()
     {
+        long active=Q(P(Context()+0x878)+0x70);
+        if(active>=0x10000 && Read(active+0x64,1)[0]==1 && Read(active+0x38,1)[0]==4){
+            _range(active+FlightSpeedState.Offset,4,false);
+            if(!FlightSpeedState.Valid(BitConverter.ToSingle(Read(active+FlightSpeedState.Offset,4))))
+                throw new InvalidDataException("无人机速度参数尚未就绪，请退出无人机后重试。");
+        }
         foreach (var (site, hex) in CameraDroneOwnershipReader.Fingerprints) Anchor(site, hex);
         foreach (var (site, hex) in CameraDroneGate.Readers) Anchor(site, hex);
         _range(_module + CameraDroneGate.Flag, 1, false);
@@ -218,6 +234,17 @@ internal sealed partial class CameraCompatibilityChecker
             (CameraRecordingHookCode.ResultSite, CameraRecordingHookCode.ResultOriginal) }) Anchor(site, bytes);
         foreach (var (site, hex) in RecordingAnchors) Anchor(site, hex);
     }
+    [CameraInterface("recording-duration", "原生录制时长与进度显示")]
+    private void ValidateRecordingDuration()
+    {
+        Anchor(CameraRecordingHookCode.DurationSite, CameraRecordingHookCode.DurationOriginal);
+        Anchor(CameraRecordingHookCode.ProgressSite, CameraRecordingHookCode.ProgressOriginal);
+        Anchor(CameraRecordingHookCode.SavingSite, CameraRecordingHookCode.SavingOriginal);
+        _range(_module + 0x39BF918, 4, false);
+        float limit = BitConverter.ToSingle(Read(_module + 0x39BF918, 4));
+        if (!float.IsFinite(limit) || limit <= 0 || limit > 43200)
+            throw new InvalidDataException("原生录制时长上限尚未就绪或布局已变化。");
+    }
     [CameraInterface("rotation", "全局镜头旋转")]
     private void ValidateRotation()
     {
@@ -233,7 +260,15 @@ internal sealed partial class CameraCompatibilityChecker
         Anchor(0x1BB1D00, "554889E54885D20F8426010000488B81D04A4200");
         Anchor(CameraSubjectStencilExperiment.Site, CameraSubjectStencilExperiment.Original);
         Anchor(CameraSubjectStencilExperiment.Site - 8, "B8010000000F44C2");
+        if(CameraSubjectStencilExperiment.IncludeExperimentalProps)ValidateSubjectProps();
         ValidateCoverage();
+    }
+    // Coverage may already own its call site when the prop hook is installed.
+    // Check every prop dependency without inspecting that independently owned site.
+    internal void ValidateSubjectProps()
+    {
+        Anchor(CameraSubjectPropStencil.Site,CameraSubjectPropStencil.Original);
+        foreach(var item in CameraSubjectPropStencil.Dependencies)Anchor(item.Rva,item.Bytes);
     }
     private void ValidateCoverage()
     {

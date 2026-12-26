@@ -14,6 +14,9 @@ internal sealed record CameraProfessional
     internal static readonly int[] IsoValues = { 100, 200, 400, 800, 1600, 3200, 6400 };
     internal static readonly int[] ShutterValues = { 30, 60, 125, 250, 500, 1000, 2000, 4000, 8000 };
     internal bool Enabled { get; init; }
+    // 拍摄特效独立于专业调色；保留旧滤镜编号以兼容已有机位文件。
+    internal CameraFilter ShootingEffect { get; init; }
+    internal int EffectStrength { get; init; } = CameraFilters.DefaultStrength;
     internal int Temperature { get; init; } = 6500;
     internal int Tint { get; init; }
     internal int ExposureThirds { get; init; }
@@ -33,7 +36,8 @@ internal sealed record CameraProfessional
     internal bool HasHsl => HueDegrees != 0 || HslSaturation != 0 || HslLightness != 0;
     internal bool PhotoAdjustments => Enabled && (Temperature != 6500 || Tint != 0 || ExposureThirds != 0
         || Iso != 100 || Shutter != 125 || Metering != CameraMetering.Manual || HasCurves || HasHsl || Contrast != 0);
-    internal bool Active => PhotoAdjustments || Guides != CameraGuides.None;
+    internal bool HasEffect => ShootingEffect != CameraFilter.None && EffectStrength > 0;
+    internal bool Active => PhotoAdjustments || Guides != CameraGuides.None || HasEffect;
     internal CameraProfessional ForPhoto => this with { Guides = CameraGuides.None };
     internal static CameraProfessional Validate(CameraProfessional settings)
     {
@@ -44,12 +48,14 @@ internal sealed record CameraProfessional
             || Array.IndexOf(ShutterValues, settings.Shutter) < 0 || !Enum.IsDefined(settings.Metering)
             || !Enum.IsDefined(settings.Guides) || settings.HueDegrees is < -180 or > 180
             || settings.HslSaturation is < -100 or > 100 || settings.HslLightness is < -100 or > 100
-            || settings.Contrast is < -100 or > 100)
+            || settings.Contrast is < -100 or > 100 || settings.EffectStrength is < 0 or > 100
+            || settings.ShootingEffect != CameraFilter.None && !CameraFilters.IsSpecial(settings.ShootingEffect))
             throw new ArgumentOutOfRangeException(nameof(settings), "专业相机参数无效");
         settings.MasterCurve.Validate(); settings.RedCurve.Validate(); settings.GreenCurve.Validate(); settings.BlueCurve.Validate();
         // Composition guides are independent of grading. Disabled professional
         // preferences remain in the UI snapshot, while render snapshots are neutral.
-        return settings.Enabled ? settings : Default with { Guides = settings.Guides };
+        return settings.Enabled ? settings : Default with { Guides = settings.Guides,
+            ShootingEffect = settings.ShootingEffect, EffectStrength = settings.EffectStrength };
     }
     internal float ExposureGain => MathF.Pow(2, Math.Clamp(ExposureThirds / 3f + MathF.Log2(Iso / 100f)
         + MathF.Log2(125f / Shutter), -8, 8));

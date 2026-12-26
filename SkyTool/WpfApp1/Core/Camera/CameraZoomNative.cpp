@@ -1,4 +1,4 @@
-// No imports, allocation or runtime dependencies. Invoked only at the validated
+﻿// No imports, allocation or runtime dependencies. Invoked only at the validated
 // native FOV store, with all caller registers preserved by CameraHookCode.
 typedef unsigned long long U64;
 extern "C" { int _fltused = 0; }
@@ -22,9 +22,105 @@ static_assert(sizeof(ZoomState) == 136, "zoom state layout");
 #include "CameraPlayerNative.h"
 #include "CameraRouteNative.h"
 #include "CameraOrbitNative.h"
+// 最后 128 字节独立保存跟随偏移；不使用上帧相机输出累加位移。
+struct FollowState {
+    volatile unsigned command; unsigned consumed;
+    PlayerTrack* binding; U64 model, camera, node, tick;
+    unsigned modelChanged, ready;
+    float dx,dy,dz; volatile unsigned smoothness;
+    double x,y,z,vx,vy,vz;
+    float yawLag,yawVelocity;
+};
+static_assert(__builtin_offsetof(FollowState,smoothness)==68 && sizeof(FollowState)==128,"follow state layout");
+static FollowState* Follow(ZoomState* s){return (FollowState*)((char*)s+3968);}
+// Map local XZ to world XZ using the model's horizontal forward column.
+// The transpose captures the initial offset without integrating yaw deltas.
+static void TurnXZ(float& x,float& z,float c,float s){
+    float old=x;x=c*old+s*z;z=c*z-s*old;
+}
+static bool FollowPose(ZoomState* s,U64 camera,U64 node,FollowState* f,unsigned cmd){
+    U64 now=0,model=f->model;
+    float* q=(float*)(node+0x130);float* d=(float*)(node+0x140);
+    float x,y,z,co=1,si=0;
+    PlayerTrack* actor=f->binding;
+    if(!(cmd&3) || !s->frequency || !s->counter || !s->counter(&now)
+        || !PlayerAimWith(actor,s,camera,node,3,q[0],q[1],q[2],x,y,z) || f->command!=cmd)return false;
+    if(cmd&12){
+        U64 target=actor->target,slot=target+0x40;
+        if(!PlayerPointer(model) || !PlayerPointer(target) || *(U64*)(slot+((slot>>9)&0x18))!=model
+            || *(U64*)(model+0x53F8)!=target){f->modelChanged=1;return false;}
+        si=*(float*)(model+0xA0);co=*(float*)(model+0xA8);
+        float n=si*si+co*co;
+        if(!(n>1.e-8f && n<1.e8f))return false;
+        float length=Root(n);si/=length;co/=length;
+    }
+    unsigned change=cmd^f->consumed;
+    bool reset=!f->ready || (change>>5) || f->camera!=camera || f->node!=node || now<f->tick || now-f->tick>s->frequency/2;
+    bool soft=(cmd&3)==2;
+    float dt=reset?0:(float)((double)(now-f->tick)/(double)s->frequency);
+    unsigned strength=f->smoothness;
+    float amount=(strength>=1 && strength<=100 ? strength : 50)*.01f;
+    if(cmd&12){
+        // Store only the angular lag, never blend world X/Z positions across a turn.
+        // Unwrap successive samples so that crossing +/-pi cannot reverse a pan.
+        float measured=Atan2(si,co);
+        if(reset || !(f->consumed&12)){
+            f->yawLag=f->yawVelocity=0;
+        }else{
+            // Owner 3 reserves tx for the previous heading, not an aim point.
+            float delta=Wrap(measured-actor->tx);
+            if(Abs(delta)>Pi-.0001f && Abs(f->yawVelocity)>.001f)
+                delta=f->yawVelocity>0?Pi:-Pi;
+            f->yawLag-=delta;
+            // 两种模式都消除采样跳变。只在求方向时折返角度，连续旋转期间保留角速度。
+            float turnSeconds=soft ? .12f+.36f*amount : .05f+.12f*amount;
+            if(dt>0)Spring(f->yawLag,f->yawVelocity,0,dt,turnSeconds);
+            if(f->yawLag!=0){
+                float angle=Wrap(f->yawLag);
+                TurnXZ(si,co,Cos(angle),Sin(angle));
+            }
+        }
+        actor->tx=measured;
+    }
+    if(reset || (change&4)){
+        f->camera=camera;f->node=node;
+        f->dx=q[0]-x;f->dy=q[1]-y;f->dz=q[2]-z;
+        if(cmd&4)TurnXZ(f->dx,f->dz,co,-si);
+        f->x=x;f->y=y;f->z=z;f->vx=f->vy=f->vz=0;
+    }else if(dt>0){
+        // Smooth the pivot separately; the offset and lens use the same eased yaw.
+        float seconds=soft ? .10f+.32f*amount : .035f+.09f*amount;
+        MoveAxis(f->x,f->vx,x,dt,seconds);MoveAxis(f->y,f->vy,y,dt,seconds);MoveAxis(f->z,f->vz,z,dt,seconds);
+    }
+    x=f->dx;y=f->dy;z=f->dz;
+    if(cmd&4)TurnXZ(x,z,co,si);
+    x+=(float)f->x;y+=(float)f->y;z+=(float)f->z;
+    float ax=0,ay=0,az=0;
+    if(cmd&24){
+        // owner 3 never uses the manual tracking output fields.
+        if(reset || (change&24)){
+            actor->dx=d[0];actor->dy=d[1];actor->dz=d[2];
+            if(cmd&8)TurnXZ(actor->dx,actor->dz,co,-si);
+        }
+        ax=actor->dx;ay=actor->dy;az=actor->dz;
+        if(cmd&8)TurnXZ(ax,az,co,si);
+        float len=ax*ax+ay*ay+az*az;
+        if(!(len>.98f && len<1.02f))return false;
+    }
+    if(cmd!=f->command || actor->owner!=3 || !Coordinate(x)||!Coordinate(y)||!Coordinate(z))return false;
+    q[0]=x;q[1]=y;q[2]=z;
+    if(cmd&24){d[0]=ax;d[1]=ay;d[2]=az;PlayerAngles(camera,ax,ay,az);}
+    f->tick=now;f->consumed=cmd;return true;
+}
+static bool FollowApply(ZoomState* s,U64 camera,U64 node){
+    FollowState* f=Follow(s);unsigned cmd=f->command;
+    f->ready=FollowPose(s,camera,node,f,cmd)?1:0;
+    return f->ready && (cmd&24);
+}
 static float ZoomFrame(ZoomState* s, U64 camera, U64 node, float target, bool orbit=false) {
     unsigned suspension=s->suspended;
     if (suspension) {
+        Follow(s)->ready=0;
         s->initialized=0;
         ((MotionState*)((char*)s+136))->initialized=0;
         ((MovementState*)((char*)s+264))->initialized=0;
@@ -35,7 +131,7 @@ static float ZoomFrame(ZoomState* s, U64 camera, U64 node, float target, bool or
     float rawX=position[0],rawY=position[1],rawZ=position[2];
     if(!orbit){
     MovementApply(s,camera,node);
-    if (PlayerManual(s,camera,node) || FocusApply(s,camera,node,rawX,rawY,rawZ)) ((MotionState*)((char*)s+136))->initialized=0;
+    if (FollowApply(s,camera,node) || PlayerManual(s,camera,node) || FocusApply(s,camera,node,rawX,rawY,rawZ)) ((MotionState*)((char*)s+136))->initialized=0;
     else MotionApply(s,camera,node);
     }
     // Zoom validity is independent of a fixed world target. A rejected FOV or
@@ -83,10 +179,10 @@ static float ZoomFrame(ZoomState* s, U64 camera, U64 node, float target, bool or
 }
 extern "C" __declspec(dllexport) float ZoomSmooth(ZoomState* s,U64 camera,U64 node,float target) {
     if (s->suspended==1) return ZoomFrame(s,camera,node,target);
-    if (RouteFrame(s,camera,node,target)) return target;
-    if (ShotApply(s,camera,node,target)) return target;
+    if (RouteFrame(s,camera,node,target)) {Follow(s)->ready=0;return target;}
+    if (ShotApply(s,camera,node,target)) {Follow(s)->ready=0;return target;}
     ShotTranslate(s,camera,node);
-    if (OrbitFrame(s,camera,node)) { float output=ZoomFrame(s,camera,node,target,true);ShotCapture(s,camera,node,output);return output; }
+    if (OrbitFrame(s,camera,node)) { Follow(s)->ready=0;float output=ZoomFrame(s,camera,node,target,true);ShotCapture(s,camera,node,output);return output; }
     float output=ZoomFrame(s,camera,node,target);
     ShotCapture(s,camera,node,output);
     return output;

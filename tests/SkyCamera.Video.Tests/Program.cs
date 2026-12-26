@@ -58,6 +58,7 @@ if(args.Length==4 && args[0] is "--integration" or "--native-integration"){
     var options=new VideoOptions{ModelRoot=models,FfmpegPath=ffmpeg,FfprobePath=probe,WorkRoot=Path.Combine(output,"work")};
     Check(new ModelManager(models).MissingFiles().Count==0,"bundled RIFE present without other video models");
     var logs=new List<string>();
+    var existingProfiles=Directory.GetFiles(Environment.CurrentDirectory,"onnxruntime_profile*.json").ToHashSet(StringComparer.OrdinalIgnoreCase);
     var constant=new VideoFrame(67,65,Enumerable.Repeat((byte)96,67*65*3).ToArray());
     using(var rife=new RifeInterpolator(new ModelManager(models).RifePath,options,logs.Add)){
         rife.Preflight(constant.Width,constant.Height);
@@ -66,6 +67,8 @@ if(args.Length==4 && args[0] is "--integration" or "--native-integration"){
         Check(frames.Count==2 && frames.All(f=>f.Width==67 && f.Height==65 && f.Rgb.All(b=>Math.Abs(b-96)<4)),"real GPU RIFE odd frame padding crops back unchanged RGB geometry");
     }
     Check(logs.Any(x=>x.Contains("DirectML")) || logs.Any(x=>x.Contains("GPU")),"GPU selection or fallback is logged");
+    Check(Directory.GetFiles(Environment.CurrentDirectory,"onnxruntime_profile*.json").All(existingProfiles.Contains),
+        "real GPU profiling never creates unlisted files in the application working directory");
     var cpuNotices=new List<string>();
     using(var fallback=new RifeInterpolator(new ModelManager(models).RifePath,options with {DeviceId=int.MaxValue},cpuNotices.Add)) fallback.Preflight(64,64);
     Check(cpuNotices.Any(x=>x.Contains("回退 CPU")),"invalid DirectML adapter has working explicit CPU fallback");

@@ -43,6 +43,18 @@ internal static class Program
             Check(UpdateJson.Read<ActiveRelease>(Path.Combine(install, "active.json")).ReleaseId == "first", "first complete graph activates after candidate health check");
             Check(health.Calls == 1 && File.Exists(Path.Combine(installed, "Sky.Camera.Services.dll")), "candidate check receives complete module graph");
             string before = File.ReadAllText(Path.Combine(installed, "SkyCamera.exe"));
+            string profileName = "onnxruntime_profile__2026-12-09_16-06-57.json";
+            File.WriteAllText(Path.Combine(installed, profileName), "[{\"name\":\"session_initialization\"}]");
+            await Reject(() => Task.Run(() => ReleaseVerifier.Verify(installed)), "ordinary verification still rejects unlisted runtime JSON");
+            Check(ReleaseRuntimeArtifacts.QuarantineLegacyOnnxProfiles(installed, Path.Combine(root, "profile-quarantine")) == 1,
+                "launcher migrates the exact legacy ONNX timestamp log before verification");
+            Check(ReleaseVerifier.Verify(installed).ReleaseId == "first" && Directory.GetFiles(Path.Combine(root, "profile-quarantine"), profileName, SearchOption.AllDirectories).Length == 1,
+                "profile migration preserves its bytes outside the immutable release and restores startup");
+            File.WriteAllText(Path.Combine(installed, "unknown.json"), "{}");
+            Check(ReleaseRuntimeArtifacts.QuarantineLegacyOnnxProfiles(installed, Path.Combine(root, "profile-quarantine")) == 0,
+                "migration does not swallow arbitrary JSON");
+            await Reject(() => Task.Run(() => ReleaseVerifier.Verify(installed)), "unknown JSON continues to fail strict verification");
+            File.Delete(Path.Combine(installed, "unknown.json"));
             await Reject(() => installer.InstallAsync(first, install), "existing release directory cannot be overwritten");
             Check(File.ReadAllText(Path.Combine(installed, "SkyCamera.exe")) == before, "rejected reinstall leaves original executable intact");
             string second = FixturePackage(root, "second"); health.Fail = true;
@@ -139,7 +151,8 @@ internal static class Program
     }
     private static void Architecture(string root)
     {
-        string workspace = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        string workspace = Environment.GetEnvironmentVariable("SKYCAMERA_SOURCE_ROOT")
+            ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
         string ui = File.ReadAllText(Path.Combine(workspace, "Skycamera/UI/SkyCamera.UI.csproj"));
         string host = File.ReadAllText(Path.Combine(workspace, "Skycamera/WpfApp1/WpfApp1.csproj"));
         Check(host.Contains("ProjectReference Include=\"../UI/") && !host.Contains("Core/Camera/*.cs"), "host references UI module instead of recompiling controller sources");

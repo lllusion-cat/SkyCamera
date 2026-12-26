@@ -10,6 +10,8 @@ namespace InfiniteEnergy.Camera;
 internal static class CameraSceneShader
 {
     internal const int GaussianStep = 8;
+    internal const int CartoonLevels = 5;
+    internal const float CartoonSampleSpacing = 1.5f;
     private sealed record Instruction(int Op, uint[] A);
     internal static byte[] Build(byte[] source, CameraCrop crop, int width, int height, int filterStrength = 0,
         CameraFilter filter = CameraFilter.OldMovie, CameraProfessional professional = null, CameraCrop? meteringCrop = null, CameraPhotoQuality quality = null, CameraFocusMarker marker = null)
@@ -83,17 +85,17 @@ internal static class CameraSceneShader
         }
         F(249, end); F(248, end);
         uint result = Id(); F(245, v4, result, original, entry, sum, blurred); F(254, result); F(56);
-        uint filterHelper = 0;
-        if (filterStrength > 0)
+        uint BuildFilter(CameraFilter kind, int blendStrength)
         {
+            if (blendStrength == 0 || kind == CameraFilter.None) return 0;
             // Grade only the full-resolution scene sampler. Native bloom, HUD,
             // tonemapping and output transfer functions remain game instructions.
-            bool art = CameraFilters.IsArt(filter), spatial = CameraFilters.IsSpatial(filter);
+            bool art = CameraFilters.IsArt(kind), spatial = CameraFilters.IsSpatial(kind);
             uint filterSignature = Id();
             if (spatial) D(33, filterSignature, v4, v4, sampled, v2);
             else D(33, filterSignature, v4, v4, v2);
-            filterHelper = Id(); uint color = Id(), coord = Id();
-            F(54, v4, filterHelper, 0, filterSignature); F(55, v4, color);
+            uint generatedHelper = Id(); uint color = Id(), coord = Id();
+            F(54, v4, generatedHelper, 0, filterSignature); F(55, v4, color);
             uint sceneTexture = 0;
             if (spatial) { sceneTexture = Id(); F(55, sampled, sceneTexture); }
             F(55, v2, coord); F(248, Id());
@@ -115,11 +117,69 @@ internal static class CameraSceneShader
             uint Channel(uint native, float tint, float lift)
             {
                 uint aged = Ext(40, zero, Add(Op(133, Add(Mul(luminance, tint * .92f), Constant(lift)), vignette), grain));
-                return Add(native, Mul(Op(131, aged, native), filterStrength / 100f));
+                return Add(native, Mul(Op(131, aged, native), blendStrength / 100f));
             }
             uint filtered = Id();
-            if (filter == CameraFilter.OldMovie)
+            if (kind == CameraFilter.OldMovie)
                 F(80, v4, filtered, Channel(cr, 1.08f, .025f), Channel(cg, .91f, .020f), Channel(cb, .72f, .015f), alpha);
+            else if (CameraFilters.IsSpecial(kind))
+            {
+                // 在原生场景采样上处理空间效果，不修改 HUD、相机投影或角色位置。
+                // 使用屏幕像素计算中心和半径：宽屏/竖屏的同等像素距离具有相同效果。
+                uint pos = Id(); F(61, v4, pos, fragCoord);
+                uint dx = Op(131, Extract(pos, 0), Constant(crop.X + crop.Width * .5f));
+                uint dy = Op(131, Extract(pos, 1), Constant(crop.Y + crop.Height * .5f));
+                uint du = Mul(dx, 1f / width), dv = Mul(dy, 1f / height);
+                uint distanceSquared = Add(Op(133, dx, dx), Op(133, dy, dy));
+                uint radial = Ext(43, Mul(distanceSquared, 4f / ((float)crop.Width * crop.Width + (float)crop.Height * crop.Height)), zero, one);
+                uint raw = Id(), dimensions = Id(), dimensionsF = Id();
+                F(100, image, raw, sceneTexture); F(103, iv2, dimensions, raw, zeroInt); F(111, v2, dimensionsF, dimensions);
+                uint halfU = Op(136, Constant(.5f), Extract(dimensionsF, 0));
+                uint halfV = Op(136, Constant(.5f), Extract(dimensionsF, 1));
+                uint Sample(uint offset)
+                {
+                    // 保留原生采样坐标（包括抖动/渲染缩放），只叠加径向位移。
+                    uint tu = Ext(43, Op(131, u, Op(133, du, offset)), halfU, Op(131, one, halfU));
+                    uint tv = Ext(43, Op(131, v, Op(133, dv, offset)), halfV, Op(131, one, halfV));
+                    uint at = Id(), tap = Id(); F(80, v2, at, tu, tv); F(88, v4, tap, sceneTexture, at, 2, zero);
+                    return tap;
+                }
+                // 框外沿用原生高斯遮罩，不从清晰纹理重新采样，防止裁切区域泄漏。
+                uint Compare(int op, uint a, uint b) { uint id = Id(); F(op, boolean, id, a, b); return id; }
+                uint inside = Compare(167, Compare(167, Compare(190, Extract(pos, 0), x0), Compare(184, Extract(pos, 0), x1)),
+                    Compare(167, Compare(190, Extract(pos, 1), y0), Compare(184, Extract(pos, 1), y1)));
+                uint active = Id(), passthrough = Id(), merge = Id();
+                F(247, merge, 0); F(250, inside, active, passthrough); F(248, active);
+                uint red, green, blue;
+                float strength = blendStrength / 100f;
+                if (kind == CameraFilter.FishEye)
+                {
+                    // 有界反向镜头映射：中心放大，四角保持满幅，不出现黑边。
+                    // 强度改变采样位置而非混合两幅图，避免变形边缘产生重影。
+                    uint scale = Op(136, one, Add(one, Mul(Op(131, one, radial), 1.8f * strength)));
+                    uint lens = Sample(Op(131, one, scale));
+                    red = Extract(lens, 0); green = Extract(lens, 1); blue = Extract(lens, 2);
+                }
+                else
+                {
+                    // 固定 12 个采样，开销与强度无关；中心区域保持清晰。
+                    uint envelope = Ext(43, Mul(Op(131, radial, Constant(.025f)), 1f / .65f), zero, one);
+                    envelope = Op(133, Op(133, envelope, envelope), Op(131, Constant(3), Mul(envelope, 2)));
+                    uint amount = Mul(envelope, .9f * strength);
+                    var taps = new List<uint>();
+                    for (int i = 1; i <= 12; i++) taps.Add(Sample(Constant(.32f * strength * i / 12f)));
+                    uint Blend(uint native, uint component)
+                    {
+                        uint sum = native;
+                        foreach (uint tap in taps) sum = Add(sum, Extract(tap, component));
+                        return Add(native, Op(133, Op(131, Mul(sum, 1f / 13), native), amount));
+                    }
+                    red = Blend(cr, 0); green = Blend(cg, 1); blue = Blend(cb, 2);
+                }
+                uint effect = Id(); F(80, v4, effect, red, green, blue, alpha); F(249, merge);
+                F(248, passthrough); F(249, merge); F(248, merge);
+                F(245, v4, filtered, effect, active, color, passthrough);
+            }
             else if (art)
             {
                 uint Clamp(uint value) => Ext(37, one, Ext(40, zero, value));
@@ -138,11 +198,18 @@ internal static class CameraSceneShader
                 uint insideX = Compare(167, Compare(190, fx, x0), Compare(184, fx, x1));
                 uint insideY = Compare(167, Compare(190, fy, y0), Compare(184, fy, y1));
                 uint inside = Compare(167, insideX, insideY), detail = Id(); F(169, f32, detail, inside, one, zero);
-                float spacing = filter switch { CameraFilter.Watercolor => 2.5f, CameraFilter.InkWash => 2, _ => 1.25f };
+                float spacing = kind switch { CameraFilter.Watercolor => 2.5f, CameraFilter.InkWash => 2,
+                    CameraFilter.Cartoon => CartoonSampleSpacing, _ => 1.25f };
                 uint Sample(float dx, float dy)
                 {
                     uint tu = Add(u, Op(136, Constant(dx * spacing), sceneW));
                     uint tv = Add(v, Op(136, Constant(dy * spacing), sceneH));
+                    if (kind == CameraFilter.Cartoon)
+                    {
+                        uint halfU = Op(136, Constant(.5f), sceneW), halfV = Op(136, Constant(.5f), sceneH);
+                        tu = Ext(43, tu, halfU, Op(131, one, halfU));
+                        tv = Ext(43, tv, halfV, Op(131, one, halfV));
+                    }
                     uint at = Id(), tap = Id(); F(80, v2, at, tu, tv); F(88, v4, tap, sceneTexture, at, 2, zero);
                     // Outside the crop use the already blurred center, so a sharp
                     // contour from the source cannot leak through the Gaussian mask.
@@ -160,7 +227,68 @@ internal static class CameraSceneShader
                     return Mul(Ext(8, Add(Mul(mapped, levels), Constant(.5f))), 1 / levels);
                 }
                 uint red, green, blue;
-                if (filter == CameraFilter.Sketch)
+                if (kind == CameraFilter.Cartoon)
+                {
+                    // 色块简化先做保边平滑，避免头发/面部、衣服/背景互相染色。
+                    // 固定八邻域、无时变噪点；取景、照片和录像共用同一算法。
+                    uint Perceptual(uint value)
+                    {
+                        uint positive = Ext(40, zero, value);
+                        return Ext(31, Op(136, positive, Add(one, Mul(positive, .35f))));
+                    }
+                    uint[] PerceptualRgb(uint value) => new[] { Perceptual(Extract(value, 0)), Perceptual(Extract(value, 1)), Perceptual(Extract(value, 2)) };
+                    uint[] center = PerceptualRgb(color);
+                    uint weightSum = Constant(2);
+                    var smooth = new[] { Mul(cr, 2), Mul(cg, 2), Mul(cb, 2) };
+                    uint[] n = PerceptualRgb(north), s = PerceptualRgb(south), w = PerceptualRgb(west), e = PerceptualRgb(east);
+                    var neighbors = new[] { north, south, west, east, Sample(-1, -1), Sample(1, -1), Sample(-1, 1), Sample(1, 1) };
+                    foreach (uint tap in neighbors)
+                    {
+                        uint distance = zero;
+                        var rgb = PerceptualRgb(tap);
+                        for (int c = 0; c < 3; c++)
+                        {
+                            uint delta = Op(131, rgb[c], center[c]);
+                            distance = Add(distance, Op(133, delta, delta));
+                        }
+                        uint weight = Op(136, one, Add(one, Mul(distance, 32)));
+                        weightSum = Add(weightSum, weight);
+                        for (int c = 0; c < 3; c++) smooth[c] = Add(smooth[c], Op(133, Extract(tap, (uint)c), weight));
+                    }
+                    for (int c = 0; c < 3; c++) smooth[c] = Perceptual(Op(136, smooth[c], weightSum));
+                    uint tone = Add(Add(Mul(smooth[0], .2126f), Mul(smooth[1], .7152f)), Mul(smooth[2], .0722f));
+                    // 明暗统一分层而非逐通道量化，保留原有发色和衣服颜色。
+                    // 阶梯边界留柔和过渡，减轻移动时硬色阶的跳变。
+                    uint SmoothStep(uint value)
+                    {
+                        uint x = Clamp(value);
+                        return Op(133, Op(133, x, x), Op(131, Constant(3), Mul(x, 2)));
+                    }
+                    uint stepped = Mul(tone, CartoonLevels), band = Ext(8, stepped);
+                    uint transition = SmoothStep(Mul(Op(131, Op(131, stepped, band), Constant(.35f)), 1f / .3f));
+                    uint flatTone = Add(Constant(.035f), Mul(Add(band, transition), .965f / CartoonLevels));
+                    uint tonalScale = Op(136, flatTone, Ext(40, tone, Constant(.025f)));
+                    // 色彩梯度也参与描边，同亮度的不同颜色边界仍可辨认。
+                    // 阈值抑制平缓光照上的杂线，线色保留少量局部色相。
+                    uint contour = zero;
+                    for (int c = 0; c < 3; c++)
+                        contour = Ext(40, contour, Add(Ext(4, Op(131, e[c], w[c])), Ext(4, Op(131, s[c], n[c]))));
+                    contour = Mul(SmoothStep(Mul(Op(131, contour, Constant(.065f)), 1f / .24f)), .72f);
+                    uint Paint(int c)
+                    {
+                        uint pastel = Add(Mul(smooth[c], .84f), Mul(tone, .16f));
+                        uint inked = Op(133, pastel, tonalScale);
+                        // 深色面部轻微偏蓝，避免黑成一块；浅色区域保持干净。
+                        inked = Add(inked, Mul(Op(131, one, Clamp(flatTone)), c == 2 ? .035f : c == 1 ? .021f : .012f));
+                        // 将压平后的感知亮度作为提亮后的场景线性色块，弱化原始
+                        // 立体阴影；最终输出编码仍交给游戏的原生色调映射。
+                        uint linear = inked;
+                        uint line = Add(Mul(linear, .24f), Constant(.012f));
+                        return Add(linear, Op(133, Op(131, line, linear), contour));
+                    }
+                    red = Paint(0); green = Paint(1); blue = Paint(2);
+                }
+                else if (kind == CameraFilter.Sketch)
                 {
                     uint hatch1 = Ext(4, Ext(13, Mul(Add(px, py), .85f)));
                     uint hatch2 = Ext(4, Ext(13, Mul(Op(131, px, py), .72f)));
@@ -170,7 +298,7 @@ internal static class CameraSceneShader
                     uint tone = Add(Op(131, one, Mul(graphite, .94f)), Mul(paper, .016f));
                     red = Mul(tone, 1.02f); green = Mul(tone, 1.0f); blue = Mul(tone, .94f);
                 }
-                else if (filter == CameraFilter.InkWash)
+                else if (kind == CameraFilter.InkWash)
                 {
                     uint ink = Clamp(Add(Mul(Shade(Luma(wash)), .88f), Mul(edge, .48f)));
                     uint tone = Add(Op(131, one, Mul(ink, .96f)), Mul(paper, .022f));
@@ -178,7 +306,7 @@ internal static class CameraSceneShader
                 }
                 else
                 {
-                    bool watercolor = filter == CameraFilter.Watercolor;
+                    bool watercolor = kind == CameraFilter.Watercolor;
                     uint pigment = Op(131, one, Mul(edge, watercolor ? .16f : .80f));
                     uint Paint(uint value, float gain, float lift)
                     {
@@ -189,12 +317,12 @@ internal static class CameraSceneShader
                     green = Paint(Extract(wash, 1), watercolor ? 1.02f : .88f, watercolor ? .115f : .08f);
                     blue = Paint(Extract(wash, 2), watercolor ? 1.0f : .75f, watercolor ? .12f : .045f);
                 }
-                uint Blend(uint native, uint stylized) => Add(native, Mul(Op(131, Ext(40, zero, stylized), native), filterStrength / 100f));
+                uint Blend(uint native, uint stylized) => Add(native, Mul(Op(131, Ext(40, zero, stylized), native), blendStrength / 100f));
                 F(80, v4, filtered, Blend(cr, red), Blend(cg, green), Blend(cb, blue), alpha);
             }
             else
             {
-                var look = CameraFilters.Look(filter);
+                var look = CameraFilters.Look(kind);
                 uint shade = Op(136, one, Add(one, Mul(luminance, 4)));
                 uint highlight = Op(131, one, shade);
                 uint edge = Ext(40, Constant(1 - 2 * look.Vignette), Op(131, one, Mul(radius, look.Vignette)));
@@ -205,7 +333,7 @@ internal static class CameraSceneShader
                 uint shoulder = look.HighlightShoulder > 0
                     ? Add(one, Mul(Ext(40, zero, Op(131, luminance, Constant(.65f))), look.HighlightShoulder)) : one;
                 var clarityTaps = new List<uint>(); uint clarity = zero;
-                if (filter == CameraFilter.Clear)
+                if (kind == CameraFilter.Clear)
                 {
                     uint raw = Id(), dimensions = Id(), dimensionsF = Id();
                     F(100, image, raw, sceneTexture); F(103, iv2, dimensions, raw, zeroInt); F(111, v2, dimensionsF, dimensions);
@@ -243,7 +371,7 @@ internal static class CameraSceneShader
                         Add(Mul(shade, shadow), Mul(highlight, light)));
                     if (look.HighlightShoulder > 0) toned = Op(136, toned, shoulder);
                     uint graded = Ext(40, zero, Add(Op(133, toned, edge), noise));
-                    return Add(native, Mul(Op(131, graded, native), filterStrength / 100f));
+                    return Add(native, Mul(Op(131, graded, native), blendStrength / 100f));
                 }
                 F(80, v4, filtered,
                     Grade(cr, 0, look.Gain.X, look.Lift.X, look.Shadows.X, look.Highlights.X),
@@ -251,7 +379,11 @@ internal static class CameraSceneShader
                     Grade(cb, 2, look.Gain.Z, look.Lift.Z, look.Shadows.Z, look.Highlights.Z), alpha);
             }
             F(254, filtered); F(56);
+            return generatedHelper;
         }
+        // 特效先处理场景采样，再进入普通滤镜和专业调色，共享原生照片/录像管线。
+        uint effectHelper = BuildFilter(professional.ShootingEffect, professional.EffectStrength);
+        uint filterHelper = BuildFilter(filter, filterStrength);
         uint detailHelper = 0;
         if (quality.Enabled && quality.Detail > 0)
         {
@@ -285,7 +417,7 @@ internal static class CameraSceneShader
             F(254, resultColor); F(56);
         }
         uint professionalHelper = 0;
-        if (professional.Active)
+        if (professional.PhotoAdjustments || professional.Guides != CameraGuides.None)
         {
             uint sig = Id(); D(33, sig, v4, v4, sampled, v2);
             professionalHelper = Id(); uint color = Id(), scene = Id(), coord = Id();
@@ -648,15 +780,21 @@ internal static class CameraSceneShader
                 uint detailed = sample;
                 if (detailHelper != 0 && binding == 3)
                 { detailed = Id(); output.Add(new(57, new[] { v4, detailed, detailHelper, sample, ins.A[2], ins.A[3] })); }
-                uint masked = binding == 3 && (filterHelper != 0 || professionalHelper != 0 || markerHelper != 0) ? Id() : ins.A[1];
+                uint masked = binding == 3 && (effectHelper != 0 || filterHelper != 0 || professionalHelper != 0 || markerHelper != 0) ? Id() : ins.A[1];
                 output.Add(new(57, new[] { v4, masked, helper, detailed, ins.A[2], ins.A[3] }));
                 uint graded = masked;
+                if (effectHelper != 0 && binding == 3)
+                {
+                    graded = filterHelper != 0 || professionalHelper != 0 || markerHelper != 0 ? Id() : ins.A[1];
+                    output.Add(new(57, new[] { v4, graded, effectHelper, masked, ins.A[2], ins.A[3] }));
+                }
                 if (filterHelper != 0 && binding == 3)
                 {
+                    uint effectColor = graded;
                     graded = professionalHelper != 0 || markerHelper != 0 ? Id() : ins.A[1];
                     output.Add(new(57, CameraFilters.IsSpatial(filter)
-                        ? new[] { v4, graded, filterHelper, masked, ins.A[2], ins.A[3] }
-                        : new[] { v4, graded, filterHelper, masked, ins.A[3] }));
+                        ? new[] { v4, graded, filterHelper, effectColor, ins.A[2], ins.A[3] }
+                        : new[] { v4, graded, filterHelper, effectColor, ins.A[3] }));
                 }
                 if (professionalHelper != 0 && binding == 3)
                 {

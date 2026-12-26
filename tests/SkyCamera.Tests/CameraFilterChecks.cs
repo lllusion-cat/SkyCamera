@@ -4,6 +4,32 @@ using InfiniteEnergy.Camera;
 internal static class CameraFilterChecks
 {
     private sealed record Instruction(int Op,uint[] A);
+    // Reuse decoded instructions for image previews without holding on to the
+    // thousands of short-lived shader variants used by the strength checks.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[],ShaderEvaluation> Evaluations=new();
+    private sealed class ShaderEvaluation
+    {
+        internal readonly Dictionary<uint,float[]> Constants=new();
+        internal readonly Instruction[] Body;
+        internal readonly Dictionary<uint,int> Labels;
+        internal readonly HashSet<uint> Uniforms;
+        internal readonly uint[] Positions;
+        internal readonly bool Spatial;
+        internal ShaderEvaluation(byte[] shader)
+        {
+            var instructions=Parse(shader);
+            var integerTypes=instructions.Where(i=>i.Op==21).Select(i=>i.A[0]).ToHashSet();
+            foreach(var ins in instructions.Where(i=>i.Op==43))
+                Constants[ins.A[1]]=new[]{integerTypes.Contains(ins.A[0])?(float)(int)ins.A[2]:BitConverter.UInt32BitsToSingle(ins.A[2])};
+            foreach(var ins in instructions.Where(i=>i.Op==44))
+                Constants[ins.A[1]]=ins.A.Skip(2).Select(id=>Constants[id][0]).ToArray();
+            Body=instructions.Skip(instructions.FindLastIndex(i=>i.Op==54)+1).ToArray();
+            Spatial=Body.Count(i=>i.Op==55)==3;
+            Labels=Body.Select((instruction,index)=>(instruction,index)).Where(p=>p.instruction.Op==248).ToDictionary(p=>p.instruction.A[0],p=>p.index);
+            Uniforms=instructions.Where(i=>i.Op==71&&i.A[1]==34&&i.A[2]==2).Select(i=>i.A[0]).ToHashSet();
+            Positions=instructions.Where(i=>i.Op==71&&i.A[1]==11&&i.A[2]==15).Select(i=>i.A[0]).ToArray();
+        }
+    }
     private static List<Instruction> Parse(byte[] bytes)
     {
         var result=new List<Instruction>();
@@ -48,25 +74,17 @@ internal static class CameraFilterChecks
     internal static float[] Grade(byte[] shader,float[] color,float[] uv,
         Func<float,float,float[]> sample = null, int sceneWidth = 1920, int sceneHeight = 1008, int outputWidth = 1920, int outputHeight = 1008, float[][] worldFrame = null, float? sceneDepthAlpha = null, float[] sceneUv = null, CameraWorldLine[] worldLines = null)
     {
-        var instructions=Parse(shader);var values=new Dictionary<uint,float[]>();
-        foreach(var ins in instructions.Where(i=>i.Op==43)) values[ins.A[1]]=new[]{BitConverter.UInt32BitsToSingle(ins.A[2])};
-        var integerTypes=instructions.Where(i=>i.Op==21).Select(i=>i.A[0]).ToHashSet();
-        var integers=instructions.Where(i=>i.Op==43 && integerTypes.Contains(i.A[0])).ToDictionary(i=>i.A[1],i=>(int)i.A[2]);
-        foreach(var pair in integers)values[pair.Key]=new[]{(float)pair.Value};
-        foreach(var ins in instructions.Where(i=>i.Op==44)) values[ins.A[1]]=ins.A.Skip(2).Select(id=>values[id][0]).ToArray();
-        foreach(var ins in instructions.Where(i=>i.Op==71&&i.A[1]==11&&i.A[2]==15))
-            values[ins.A[0]]=new[]{uv[0]*outputWidth,uv[1]*outputHeight,0,1f};
-        int start=instructions.FindLastIndex(i=>i.Op==54),parameter=0;
-        bool spatial=instructions.Skip(start+1).Count(i=>i.Op==55)==3;
+        var program=Evaluations.GetValue(shader,bytes=>new ShaderEvaluation(bytes));
+        var values=new Dictionary<uint,float[]>(program.Constants);
+        foreach(uint id in program.Positions)values[id]=new[]{uv[0]*outputWidth,uv[1]*outputHeight,0,1f};
+        int parameter=0;bool spatial=program.Spatial;
         float[] Binary(uint a,uint b,Func<float,float,float> op)
         {
             var left=values[a];var right=values[b];
             return Enumerable.Range(0,Math.Max(left.Length,right.Length)).Select(i=>op(left[i%left.Length],right[i%right.Length])).ToArray();
         }
-        var body=instructions.Skip(start+1).ToArray();
-        var labels=body.Select((instruction,index)=>(instruction,index)).Where(p=>p.instruction.Op==248).ToDictionary(p=>p.instruction.A[0],p=>p.index);
-        var uniformIds=instructions.Where(i=>i.Op==71&&i.A[1]==34&&i.A[2]==2).Select(i=>i.A[0]).ToHashSet();
-        int steps=0;
+        var body=program.Body;var labels=program.Labels;var uniformIds=program.Uniforms;
+        int steps=0; uint previousLabel=0,currentLabel=0;
         for(int ip=0;ip<body.Length;ip++)
         {
             if(++steps>100000)throw new Exception("shader test exceeded bounded execution budget");
@@ -75,9 +93,13 @@ internal static class CameraFilterChecks
             switch(ins.Op)
             {
                 case 55: values[a[1]]=parameter==0?color:worldFrame!=null&&parameter==1?new[]{sceneDepthAlpha??color[3]}:spatial&&parameter==1?new[]{1f}:sceneUv??uv;parameter++;break;
-                case 248: case 246: case 247: break;
-                case 249: ip=labels[a[0]];break;
-                case 250: ip=labels[values[a[0]][0]!=0?a[1]:a[2]];break;
+                case 248: currentLabel=a[0]; break;
+                case 246: case 247: break;
+                case 249: previousLabel=currentLabel;currentLabel=a[0];ip=labels[currentLabel];break;
+                case 250: previousLabel=currentLabel;currentLabel=values[a[0]][0]!=0?a[1]:a[2];ip=labels[currentLabel];break;
+                case 245:
+                    int selected=Enumerable.Range(0,(a.Length-2)/2).Select(i=>2+i*2).Single(i=>a[i+1]==previousLabel);
+                    values[a[1]]=values[a[selected]];break;
                 case 59: values[a[1]]=new[]{0f};break;
                 case 62: values[a[0]]=values[a[1]];break;
                 case 61: case 100: case 111: case 110: values[a[1]]=values[a[2]];break;
@@ -180,12 +202,12 @@ internal static class CameraFilterChecks
                 }
             }
             check(mixed&&safe&&stable,filter+" supports every strength with finite HDR, preserved alpha and stable grain");
-            grades.Add(Grade(shader,new[]{.2f,.6f,.9f,1f},new[]{.5f,.5f}));
+            if (!CameraFilters.IsSpecial(filter)) grades.Add(Grade(shader,new[]{.2f,.6f,.9f,1f},new[]{.5f,.5f}));
             check(!string.IsNullOrWhiteSpace(CameraFilters.Name(filter))&&!string.IsNullOrWhiteSpace(CameraFilters.Description(filter)),
                 filter+" has a localized label and description");
         }
-        check(grades.Select(g=>string.Join(",",g.Select(x=>MathF.Round(x,4)))).Distinct().Count()==Enum.GetValues<CameraFilter>().Length-1,
-            "all looks produce distinct outputs");
+        check(grades.Select(g=>string.Join(",",g.Select(x=>MathF.Round(x,4)))).Distinct().Count()==Enum.GetValues<CameraFilter>().Count(f=>f!=CameraFilter.None&&!CameraFilters.IsSpecial(f)),
+            "all color looks produce distinct outputs on a flat color; spatial effects are tested on scene detail");
         float[] Apply(CameraFilter filter,float[] pixel)=>Grade(CameraSceneShader.Build(source,crop,1920,1008,100,filter),pixel,new[]{.5f,.5f});
         var mono=Apply(CameraFilter.SilentFilm,new[]{.2f,.6f,.9f,1f});
         check(mono[0]==mono[1]&&mono[1]==mono[2],"silent film produces neutral monochrome without sepia tint");
@@ -228,9 +250,175 @@ internal static class CameraFilterChecks
             var coordinates=new List<(float U,float V)>();
             Grade(shader,pixel,uv,(u,v)=>{coordinates.Add((u,v));return pixel;},960,504);
             float spacing=filter==CameraFilter.Watercolor?2.5f:filter==CameraFilter.InkWash?2:1.25f;
-            check(coordinates.Count==4&&Math.Abs(coordinates.Max(p=>p.U)-.5f-spacing/960)<.000001f
+            if(filter==CameraFilter.Cartoon)spacing=CameraSceneShader.CartoonSampleSpacing;
+            check(coordinates.Count==(filter==CameraFilter.Cartoon?8:4)&&Math.Abs(coordinates.Max(p=>p.U)-.5f-spacing/960)<.000001f
                 &&Math.Abs(coordinates.Max(p=>p.V)-.5f-spacing/504)<.000001f,
                 filter+" samples the actual scene resolution under render scaling");
         }
+        SpecialFilters(source, check);
+        CartoonChecks(source,check);
+    }
+
+    private static void CartoonChecks(byte[] source,Action<bool,string> check)
+    {
+        check((int)CameraFilter.Cartoon==15&&CameraFilters.IsSpatial(CameraFilter.Cartoon)&&CameraFilters.IsArt(CameraFilter.Cartoon),
+            "cartoon appends a spatial art filter without renumbering existing preferences");
+        var shader=CameraSceneShader.Build(source,new CameraCrop(0,0,1920,1080),1920,1080,100,CameraFilter.Cartoon);
+        var pixel=new[]{.3f,.32f,.35f,.4f};var uv=new[]{.5f,.5f};
+        var flat=Grade(shader,pixel,uv,outputHeight:1080);
+        var chromaEdge=Grade(shader,pixel,uv,(u,v)=>u>.5f?new[]{.8f,.1f,.15f,1f}:new[]{.05f,.32f,.2f,1f},outputHeight:1080);
+        check(chromaEdge.Take(3).Sum()<flat.Take(3).Sum()&&chromaEdge[3]==pixel[3],"cartoon outlines color boundaries while preserving native alpha");
+        var black=Grade(shader,new[]{0f,0f,0f,.7f},uv,outputHeight:1080);
+        check(black[2]>black[1]&&black[1]>black[0]&&black[0]>0,"cartoon lifts dark faces into a restrained blue shadow instead of clipping black");
+        var samples=new List<float>();
+        for(int i=1;i<80;i++)
+        {
+            float value=i/100f;var input=new[]{value,value,value,1f};samples.Add(Grade(shader,input,uv,outputHeight:1080)[1]);
+        }
+        check(samples.Zip(samples.Skip(1)).Count(p=>p.Second-p.First<.002f)>20 && samples.Zip(samples.Skip(1)).All(p=>p.Second>=p.First-.00001f),
+            "cartoon forms broad ordered shading bands with soft transitions");
+        var taps=new List<(float U,float V)>();
+        foreach(var corner in new[]{new[]{0f,0f},new[]{1f,0f},new[]{0f,1f},new[]{1f,1f}})
+            Grade(shader,pixel,corner,(u,v)=>{taps.Add((u,v));return pixel;},sceneWidth:960,sceneHeight:540,outputHeight:1080);
+        check(taps.Count==32&&taps.All(p=>p.U>=.5f/960&&p.U<=1-.5f/960&&p.V>=.5f/540&&p.V<=1-.5f/540),
+            "cartoon keeps its eight-neighbor budget and clamps source texels at every edge");
+        var noiseA=Grade(shader,pixel,new[]{.3f,.3f},outputHeight:1080);
+        var noiseB=Grade(shader,pixel,new[]{.31f,.31f},outputHeight:1080);
+        check(noiseA.SequenceEqual(noiseB),"cartoon flat colors have no paper grain or position-dependent flicker");
+    }
+
+    internal static int CartoonPreview(string input,string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var decoder=System.Windows.Media.Imaging.BitmapDecoder.Create(new Uri(Path.GetFullPath(input)),System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        var source=new System.Windows.Media.Imaging.FormatConvertedBitmap(decoder.Frames[0],System.Windows.Media.PixelFormats.Bgra32,null,0);
+        int sw=source.PixelWidth,sh=source.PixelHeight,stride=sw*4;
+        var inputPixels=new byte[stride*sh];source.CopyPixels(inputPixels,stride,0);
+        float Linear(byte value){float x=value/255f;return x<=.04045f?x/12.92f:MathF.Pow((x+.055f)/1.055f,2.4f);}
+        var linearPixels=new float[sw*sh*3];
+        for(int i=0;i<sw*sh;i++)for(int c=0;c<3;c++)linearPixels[i*3+c]=Linear(inputPixels[i*4+2-c]);
+        float[] Sample(float u,float v)
+        {
+            float x=Math.Clamp(u*sw-.5f,0,sw-1),y=Math.Clamp(v*sh-.5f,0,sh-1);
+            int x0=(int)x,y0=(int)y,x1=Math.Min(x0+1,sw-1),y1=Math.Min(y0+1,sh-1);float tx=x-x0,ty=y-y0;
+            var result=new float[4];result[3]=1;
+            for(int c=0;c<3;c++)
+            {
+                float a=linearPixels[(y0*sw+x0)*3+c]*(1-tx)+linearPixels[(y0*sw+x1)*3+c]*tx;
+                float b=linearPixels[(y1*sw+x0)*3+c]*(1-tx)+linearPixels[(y1*sw+x1)*3+c]*tx;
+                result[c]=a*(1-ty)+b*ty;
+            }
+            return result;
+        }
+        // Native photo tonemapping is not available in this offline preview.
+        // Decode/encode sRGB around the actual production filter arithmetic.
+        const int width=480;int height=(int)Math.Round(width*(double)sh/sw);
+        foreach(int strength in new[]{0,80,100})
+        {
+            var shader=strength==0?null:CameraSceneShader.Build(Source(),new CameraCrop(0,0,sw,sh),sw,sh,strength,CameraFilter.Cartoon);
+            var output=new byte[width*height*4];
+            for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+            {
+                var uv=new[]{(x+.5f)/width,(y+.5f)/height};var native=Sample(uv[0],uv[1]);
+                var color=shader==null?native:Grade(shader,native,uv,Sample,sw,sh,sw,sh);int at=(y*width+x)*4;
+                for(int c=0;c<3;c++)
+                {
+                    float linear=Math.Clamp(color[2-c],0,1),encoded=linear<=.0031308f?linear*12.92f:1.055f*MathF.Pow(linear,1/2.4f)-.055f;
+                    output[at+c]=(byte)Math.Clamp((int)MathF.Round(encoded*255),0,255);
+                }
+                output[at+3]=255;
+            }
+            var bitmap=System.Windows.Media.Imaging.BitmapSource.Create(width,height,96,96,System.Windows.Media.PixelFormats.Bgra32,null,output,width*4);
+            var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using(var stream=File.Create(Path.Combine(directory,"cartoon-"+strength+".png")))encoder.Save(stream);
+            Console.WriteLine("Saved screenshot preview at "+strength+"%");
+        }
+        return 0;
+    }
+
+    private static void SpecialFilters(byte[] source, Action<bool,string> check)
+    {
+        check((int)CameraFilter.Clear==12 && (int)CameraFilter.Impact==13 && (int)CameraFilter.FishEye==14,
+            "special filters append persisted IDs without changing existing shot and preference IDs");
+        float[] Scene(float u,float v)=>new[]{u*u*4,v*v*3,u*v*2,.33f};
+        foreach(var filter in new[]{CameraFilter.Impact,CameraFilter.FishEye})
+        foreach(var (width,height) in new[]{(1920,1080),(1080,1920),(1024,1024)})
+        foreach(var aspect in new[]{CameraAspect.Native,CameraAspect.Square,CameraAspect.NineSixteen})
+        {
+            var crop=CameraAspects.Crop(width,height,aspect);
+            byte[] Build(int strength)=>CameraSceneShader.Build(source,crop,width,height,strength,filter);
+            float cx=(crop.X+crop.Width*.5f)/width,cy=(crop.Y+crop.Height*.5f)/height;
+            var at=new[]{cx+crop.Width*.35f/width,cy+crop.Height*.2f/height};var pixel=Scene(at[0],at[1]);pixel[3]=.7f;
+            var center=Scene(cx,cy);center[3]=.7f;
+            var middle=Grade(Build(100),center,new[]{cx,cy},Scene,outputWidth:width,outputHeight:height);
+            check(middle.Zip(center).All(p=>Math.Abs(p.First-p.Second)<.000002f),filter+" preserves the focus center: "+width+"x"+height+" "+aspect);
+            var taps=new List<(float U,float V)>();
+            var full=Grade(Build(100),pixel,at,(u,v)=>{taps.Add((u,v));return Scene(u,v);},sceneWidth:width/2,sceneHeight:height/2,outputWidth:width,outputHeight:height);
+            check(taps.Count==(filter==CameraFilter.Impact?12:1) && taps.All(p=>p.U>=cx&&p.U<=at[0]&&p.V>=cy&&p.V<=at[1])
+                && full.All(float.IsFinite)&&full[3]==.7f && full[0]<pixel[0] && full[1]<pixel[1],
+                filter+" samples scene detail inward with bounded cost and original alpha: "+aspect);
+            var weak=Grade(Build(25),pixel,at,Scene,outputWidth:width,outputHeight:height);
+            check(weak[0]>full[0]&&weak[0]<pixel[0],filter+" strength continuously increases the spatial effect: "+aspect);
+            if(filter==CameraFilter.FishEye)
+            {
+                var expected=Scene(taps[0].U,taps[0].V);
+                check(full.Take(3).SequenceEqual(expected.Take(3)),"fisheye returns one warped image without cross-fading an unwarped ghost");
+            }
+            if(aspect!=CameraAspect.Native && (crop.X>0||crop.Y>0))
+            {
+                var outside=crop.X>0?new[]{.001f,cy}:new[]{cx,.001f};int reads=0;
+                var masked=Grade(Build(100),pixel,outside,(u,v)=>{reads++;return new[]{8f,0,0,1f};},outputWidth:width,outputHeight:height);
+                check(reads==0&&masked.SequenceEqual(pixel),filter+" preserves the blurred crop without recovering sharp source pixels");
+            }
+        }
+        foreach(var filter in new[]{CameraFilter.Impact,CameraFilter.FishEye})
+        {
+            var shader=CameraSceneShader.Build(source,new CameraCrop(0,0,1920,1080),1920,1080,100,filter);
+            var coordinates=new List<(float U,float V)>();
+            foreach(var at in new[]{new[]{0f,0f},new[]{1f,1f},new[]{1f,0f},new[]{0f,1f}})
+                Grade(shader,Scene(at[0],at[1]),at,(u,v)=>{coordinates.Add((u,v));return Scene(u,v);},sceneWidth:960,sceneHeight:540,outputHeight:1080);
+            check(coordinates.All(p=>p.U>=.5f/960&&p.U<=1-.5f/960&&p.V>=.5f/540&&p.V<=1-.5f/540),
+                filter+" clamps all taps to actual scene half texels at screen edges and render scaling");
+        }
+        var lensShader=CameraSceneShader.Build(source,new CameraCrop(0,0,1920,1080),1920,1080,100,CameraFilter.FishEye);
+        var horizontal=Grade(lensShader,Scene(.6f,.5f),new[]{.6f,.5f},Scene,outputHeight:1080);
+        var vertical=Grade(lensShader,Scene(.5f,.5f+192f/1080),new[]{.5f,.5f+192f/1080},Scene,outputHeight:1080);
+        float horizontalScale=(MathF.Sqrt(horizontal[0]/4)-.5f)/.1f;
+        float verticalScale=(MathF.Sqrt(vertical[1]/3)-.5f)/(192f/1080);
+        check(Math.Abs(horizontalScale-verticalScale)<.000002f,"fisheye uses equal radial distortion at equal horizontal and vertical pixel distances");
+    }
+
+    // Offline visual reference executed from the production SPIR-V arithmetic.
+    // This synthetic chart does not claim real-game rendering verification.
+    internal static int Preview(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        const int width=240,height=144;
+        float[] Chart(float u,float v)
+        {
+            float x=u*width,y=v*height;
+            bool grid=x%24<1.4f||y%24<1.4f;
+            bool circle=(x-width*.5f)*(x-width*.5f)+(y-height*.5f)*(y-height*.5f)<14*14;
+            if(circle)return new[]{.95f,.68f,.18f,1f};
+            if(grid)return new[]{.75f,.9f,1f,1f};
+            return new[]{.08f+u*.15f,.10f+v*.18f,.22f+u*v*.16f,1f};
+        }
+        foreach(var filter in new[]{CameraFilter.None,CameraFilter.Impact,CameraFilter.FishEye})
+        {
+            byte[] shader=filter==CameraFilter.None?null:CameraSceneShader.Build(Source(),new CameraCrop(0,0,width,height),width,height,100,filter);
+            var pixels=new byte[width*height*4];
+            for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+            {
+                var uv=new[]{(x+.5f)/width,(y+.5f)/height};var native=Chart(uv[0],uv[1]);
+                var color=shader==null?native:Grade(shader,native,uv,Chart,width,height,width,height);
+                int at=(y*width+x)*4;
+                for(int c=0;c<3;c++)pixels[at+c]=(byte)Math.Clamp((int)MathF.Round(color[2-c]*255),0,255);
+                pixels[at+3]=255;
+            }
+            var bitmap=System.Windows.Media.Imaging.BitmapSource.Create(width,height,96,96,System.Windows.Media.PixelFormats.Bgra32,null,pixels,width*4);
+            var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var stream=File.Create(Path.Combine(directory,filter+".png"));encoder.Save(stream);
+        }
+        Console.WriteLine("Three synthetic special-filter previews saved");return 0;
     }
 }

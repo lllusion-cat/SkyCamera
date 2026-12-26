@@ -5,24 +5,19 @@
  Title="SkyCamera · 相机增强" Icon="Assets/SkyCamera.ico" Width="1080" Height="860" MinWidth="920" MinHeight="700"
  Background="{DynamicResource ApplicationBackgroundBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
  WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica">
- <Grid Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
-  <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <ui:TitleBar x:Name="AppTitleBar" Title="SkyCamera" ForceShutdown="False"/>
-  <Grid Grid.Row="1" Margin="24,12,24,20">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel VerticalAlignment="Center">
-    <TextBlock Text="把风景，装进镜头。" FontSize="22" FontWeight="SemiBold"/>
-    <TextBlock Text="原版相机增强 · 进入取景即可操作" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,6,0,0"/>
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-    <ComboBox x:Name="ProcessPicker" Width="228" Margin="0,0,8,0" DisplayMemberPath="Label"
+ <Grid Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" UseLayoutRounding="True">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ui:TitleBar x:Name="AppTitleBar" Title="SkyCamera" MinHeight="36" ForceShutdown="False"/>
+  <!-- 交互控件独占客户区，不与系统标题栏共享鼠标命中区域。 -->
+  <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="24,4,24,8">
+    <TextBlock Text="游戏进程" VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource SecondaryText}"/>
+    <ComboBox x:Name="ProcessPicker" Width="288" MinHeight="36" Margin="0,0,8,0" DisplayMemberPath="Label"
      SelectionChanged="ProcessChanged" AutomationProperties.Name="游戏进程" ToolTip="选择要控制相机的游戏账号"/>
-    <ui:Button x:Name="RefreshButton" Content="刷新" Click="RefreshClick" Margin="0"/>
-   </StackPanel>
-  </Grid>
+    <ui:Button x:Name="RefreshButton" MinHeight="36" Content="刷新" Click="RefreshClick" Margin="0"/>
+  </StackPanel>
   <ui:NavigationView x:Name="Navigation" Grid.Row="2" PaneDisplayMode="Left" OpenPaneLength="172" CompactPaneLength="52"
    IsPaneOpen="True" IsBackButtonVisible="Collapsed" IsPaneToggleVisible="True" FrameMargin="0"/>
-  <Border Grid.Row="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="24,12">
+  <Border Grid.Row="3" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="24,8">
    <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <TextBlock x:Name="FooterText" Text="未连接游戏 · 所有功能默认关闭" Style="{StaticResource SecondaryText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,20,0"/>
@@ -31,25 +26,20 @@
    </Grid>
   </Border>
   <Border x:Name="GuideCard" Grid.Row="2" Panel.ZIndex="12" Visibility="Collapsed" Width="340"
-   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="20,12,20,0" Padding="18" CornerRadius="12"
-   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource SystemAccentColorPrimaryBrush}" BorderThickness="2">
+   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="20,12,20,0" Padding="16" CornerRadius="8"
+   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
    <StackPanel><TextBlock x:Name="GuideTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
     <TextBlock x:Name="GuideDescription" TextWrapping="Wrap" Margin="0,12,0,16"/>
-    <WrapPanel><Button x:Name="GuideNext" Click="GuideNextClicked"/><Button x:Name="GuideSkip" Content="暂不需要" Click="GuideSkipClicked" Margin="8,0,0,0"/></WrapPanel>
+    <WrapPanel><Button x:Name="GuideNext" Margin="0" Click="GuideNextClicked"/><Button x:Name="GuideSkip" Content="暂不需要" Click="GuideSkipClicked" Margin="8,0,0,0"/></WrapPanel>
    </StackPanel>
   </Border>
   <Border x:Name="DroneToast" Grid.Row="2" Grid.RowSpan="2" Panel.ZIndex="10" Visibility="Collapsed"
-   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,56" Padding="18,12" CornerRadius="10"
+   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,56" Padding="16,12" CornerRadius="8"
    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
    BorderThickness="1" IsHitTestVisible="False" MaxWidth="520">
    <TextBlock x:Name="DroneToastText" Text="无人机已启用，记得周年庆去补票呦~" TextWrapping="Wrap"
     Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
   </Border>
-  <Border x:Name="ExperimentalToast" Grid.Row="2" Grid.RowSpan="2" Panel.ZIndex="11" Visibility="Collapsed"
-   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,56" Padding="18,12" CornerRadius="10"
-   Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-   BorderThickness="1" IsHitTestVisible="False" MaxWidth="520">
-   <TextBlock Text="该实验性功能功能因不稳定暂时禁用" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
-  </Border>
+
  </Grid>
 </ui:FluentWindow>

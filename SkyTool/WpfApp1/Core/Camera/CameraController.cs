@@ -7,7 +7,7 @@ using System.Threading;
 namespace InfiniteEnergy.Camera;
 
 internal readonly record struct CameraFeatureStatus(bool WideAngle = false, bool Drone = false,
-    bool DroneLocked = false, bool Rotation = false, bool RotationSmooth = false, bool DronePoseRepair = false);
+    bool DroneLocked = false, bool Rotation = false, bool RotationSmooth = false, bool DronePoseRepair = false, bool IconHideRepair = false, bool Follow = false);
 
 internal sealed record CameraStatus(bool Injected, bool InCamera, string Message,
     CameraAspect Aspect = CameraAspect.Native, int FrameWidth = 0, int FrameHeight = 0,
@@ -22,10 +22,11 @@ internal interface ICameraController : IDisposable
     CameraStatus Update(bool enableWideAngle = false, bool enableDrone = false, CameraAspect aspect = CameraAspect.Native,
         bool enableRecording = false, int recordingFps = CameraRecordingRates.Default,
         bool enableGameFps = false, int gameFps = CameraRecordingRates.Default,
-        CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null);
+        CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null,
+        bool extendRecording = false, int recordingHours = CameraRecordingDurations.DefaultHours);
 }
 
-internal sealed partial class CameraController(GameProcessIdentity target) : ICameraController, ICameraRigController, ICameraRotationController, ICameraDronePoseController, ICameraSkatingController, ICameraCompatibilitySource
+internal sealed partial class CameraController(GameProcessIdentity target) : ICameraController, ICameraRigController, ICameraRotationController, ICameraDronePoseController, ICameraIconHideController, ICameraSkatingController, ICameraCompatibilitySource
 {
     public CompatibilityReport Compatibility { get; private set; }
     private CameraRotation _rotationSettings = CameraRotation.Default;
@@ -35,7 +36,8 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
     {
         _secondaryScope=scope;_rotation?.SetSecondaryScope(scope);
     }
-    public void SetRotation(CameraRotation settings) => _rotationSettings = CameraRotation.Validate(settings);
+    public void PollRotationInput() => _rotation?.PollInput();
+    public void SetRotation(CameraRotation settings) => _rotationSettings = CameraRotation.Validate(settings) with { FpvFlight = false };
     private readonly ActivityLayout _layout = CameraGameLayout.Create();
     private ActivityMemory _memory;
     private CameraDroneGate _drone;
@@ -45,6 +47,9 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
     private CameraDronePoseController _dronePose;
     private bool _dronePoseRequested;
     public void SetDronePoseRepair(bool enabled) => _dronePoseRequested = enabled;
+    private CameraIconHideController _iconHide;
+    private bool _iconHideRequested;
+    public void SetIconHideRepair(bool enabled) => _iconHideRequested = enabled;
     private CameraSkatingController _skating;
     private bool _skatingRequested, _skatingHeadingRequested, _skatingUprightRequested;
     public void SetSkatingUpright(bool enabled) => _skatingUprightRequested = enabled;
@@ -130,7 +135,8 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
     public CameraStatus Update(bool enableWideAngle = false, bool enableDrone = false, CameraAspect aspect = CameraAspect.Native,
         bool enableRecording = false, int recordingFps = CameraRecordingRates.Default,
         bool enableGameFps = false, int gameFps = CameraRecordingRates.Default,
-        CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null)
+        CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null,
+        bool extendRecording = false, int recordingHours = CameraRecordingDurations.DefaultHours)
     {
         _droneAvailable = false;
         if (_memory == null || !_mayBeInstalled) throw new InvalidOperationException("相机尚未注入");
@@ -143,7 +149,8 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             motionSettings = CameraMotion.Validate(motionSettings);
             professional = CameraProfessional.Validate(professional);
             quality = CameraPhotoQuality.Validate(quality);
-            bool photoEffects = professional.PhotoAdjustments;
+            if (professional.Enabled && !CameraFilters.IsSpecial(filter)) filter = CameraFilter.None;
+            bool photoEffects = professional.PhotoAdjustments || professional.HasEffect;
             int strength = CameraFilters.Effective(filter, filterStrength);
             var actor = LocalActorResolver.Resolve(_memory, _layout);
             long manager = _memory.Pointer(actor.Context + 0x878);
@@ -168,6 +175,15 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             try
             {
                 if (_rotationSettings.Enabled) _rotation ??= new CameraRotationController(_memory, target.ProcessId);
+                if (_rotationSettings.FpvFlight) {
+                    long field = actor.Player + 0x40;
+                    long animation = _memory.Pointer(field + (((uint)field >> 9) & 0x18));
+                    if (_memory.Pointer(animation + 0x53F8) != actor.Player)
+                        throw new InvalidDataException("穿越机人物动画归属不匹配");
+                    _memory.Read(animation + 0x80, 48);
+                    if (LocalActorResolver.Resolve(_memory, _layout) != actor)
+                        throw new InvalidDataException("穿越机人物正在切换");
+                }
                 _rotation?.SetSecondaryScope(_secondaryScope);
                 _rotation?.Update(_rotationSettings, actor.Context, actor.Player);
             }
@@ -176,7 +192,7 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             try
             {
                 if (enableRecording || enableGameFps) _recording ??= new CameraRecordingController(_memory);
-                recordingMessage = _recording?.Update(enableRecording, recordingFps, actor.Context, actor.Player, enableGameFps, gameFps);
+                recordingMessage = _recording?.Update(enableGameFps || enableRecording, enableGameFps ? gameFps : recordingFps, actor.Context, actor.Player, enableGameFps, gameFps, extendRecording, recordingHours);
             }
             catch (Exception ex) { _recording?.Disarm(); recordingError = ex.Message; }
             string droneError = null;
@@ -196,6 +212,13 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
                 _dronePose?.Update(_droneAvailable && _dronePoseRequested, actor.Context, actor.Player);
             }
             catch (Exception ex) { _dronePose?.Disarm(); poseError = ex.Message; }
+            string iconHideError = null;
+            try
+            {
+                if (_iconHideRequested) _iconHide ??= new CameraIconHideController(_memory);
+                _iconHide?.Update(_iconHideRequested, actor.Context, actor.Player);
+            }
+            catch (Exception ex) { _iconHide?.Disarm(); iconHideError = ex.Message; }
             if (!_droneAvailable)
             {
                 _shots?.Disarm(); _routes?.Disarm();
@@ -277,19 +300,22 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             _motionPaused = motionPaused;
             if(_playerData!=0&&(ownerChanged||!inDrone||motionPaused))_memory.Write(_playerData+OrbitOffset,BitConverter.GetBytes(2));
             CameraMotion nativeMotion = motionSettings;
+            if(!inDrone || motionPaused || !_droneAvailable || !nativeMotion.Follow || nativeMotion.FollowActor?.Uid==null)
+                nativeMotion=nativeMotion with{Follow=false,FollowActor=null};
             if(nativeMotion.FixedPoint&&nativeMotion.FocusTarget is {} explicitTarget
                 &&explicitTarget.Map!=CameraShotProtocol.Map(_memory.Read,_memory.ModuleBase))
                 nativeMotion=nativeMotion with{FixedPoint=false};
             bool playerRequested = _playerRequest.Owner != CameraPlayerTrackOwner.None;
-            if (nativeMotion.Cinematic || nativeMotion.Breathing || nativeMotion.FixedPoint || playerRequested)
+            bool lensRequested=nativeMotion.Follow && nativeMotion.LockLens;
+            if (lensRequested || nativeMotion.Cinematic || nativeMotion.Breathing || nativeMotion.FixedPoint || playerRequested)
                 foreach (long poseSite in new long[] { 0x1938675, 0x1938CFD, 0x1939125 })
                     if (!_memory.Read(_memory.ModuleBase + poseSite, 8).SequenceEqual(Convert.FromHexString("C578299040010000")))
                         throw new InvalidDataException("原生镜头朝向写入校验失败");
-            if (nativeMotion.SmoothMovement || nativeMotion.FixedPoint || playerRequested)
+            if (nativeMotion.Follow || nativeMotion.SmoothMovement || nativeMotion.FixedPoint || playerRequested)
                 foreach (long positionSite in new long[] { 0x1938358, 0x193868C, 0x1938CEA, 0x1939112 })
                     if (!_memory.Read(_memory.ModuleBase + positionSite, 8).SequenceEqual(Convert.FromHexString("C5F8298030010000")))
                         throw new InvalidDataException("原生镜头位置写入校验失败");
-            if (nativeMotion.FixedPoint || _motion.FixedPoint || playerRequested || _playerData != 0)
+            if (lensRequested || nativeMotion.FixedPoint || _motion.FixedPoint || playerRequested || _playerData != 0)
             {
                 // Fixed-point release also updates the native yaw/pitch target,
                 // damped value and velocity. Pin their actual producer stores.
@@ -316,7 +342,9 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
                 _memory.Write(_cave + 4152, BitConverter.GetBytes(zoomSettings.Enabled ? 1 : 0));
             _wideEnabled = enableWideAngle; _smoothEnabled = zoomSettings.Enabled; _smoothStrength = zoomSettings.Strength;
             _smoothRate = zoomSettings.Rate;
-            if (ownerChanged || _motion != nativeMotion || _focusScene != actor.Position)
+            long follow=_cave+4096+3968;
+            bool refreshModel=nativeMotion.Follow && nativeMotion.NeedsHeading && (!_motion.NeedsHeading || _memory.Int32(follow+48)==1);
+            if (ownerChanged || _motion != nativeMotion || _focusScene != actor.Position || refreshModel)
             {
                 // Strength/rhythm edits keep the trajectory and breathing phase.
                 // Toggling cinematic mode and changing ownership start afresh.
@@ -335,6 +363,29 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
                     .Concat(BitConverter.GetBytes(nativeMotion.MovementSeconds))
                     .Concat(BitConverter.GetBytes(_movementGeneration)).ToArray();
                 _memory.Write(_cave + 4360, movementConfiguration);
+                bool rebind=refreshModel || ownerChanged || _focusScene!=actor.Position || _motion.Follow!=nativeMotion.Follow
+                    || _motion.FollowActor?.Uid!=nativeMotion.FollowActor?.Uid || _motion.FollowActor?.Target!=nativeMotion.FollowActor?.Target;
+                // 独立更新缓动时长，拖动滑块时不重置构图或跟随速度。
+                if(nativeMotion.Follow && (rebind || _motion.FollowSmoothness!=nativeMotion.FollowSmoothness))
+                    _memory.Write(follow+68,BitConverter.GetBytes(nativeMotion.FollowSmoothness));
+                if(rebind || _motion.FollowMode!=nativeMotion.FollowMode || _motion.FollowFlags!=nativeMotion.FollowFlags)
+                {
+                    if(rebind)
+                    {
+                        _memory.Write(follow,BitConverter.GetBytes(0));
+                        _followCommand=0;
+                        if(nativeMotion.Follow)
+                        {
+                            try { BindFollowActor(follow,nativeMotion,actor.Context,actor.Player,actor.Position); }
+                            catch(InvalidDataException) { nativeMotion=nativeMotion with{Follow=false,FollowActor=null}; }
+                        }
+                    }
+                    if(nativeMotion.Follow)
+                    {
+                        _followCommand=(_followGeneration<<5)|nativeMotion.FollowFlags|(nativeMotion.FollowMode==CameraFocusMode.Soft?2u:1u);
+                        _memory.Write(follow,BitConverter.GetBytes(_followCommand));
+                    }
+                }
                 bool focusRequestChanged = _motion.FixedPoint != nativeMotion.FixedPoint
                     || _motion.FocusDistance != nativeMotion.FocusDistance || _motion.FocusRevision != nativeMotion.FocusRevision
                     || _motion.FocusTarget != nativeMotion.FocusTarget;
@@ -367,6 +418,11 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
                 : inDrone ? "已注入 · 正在使用游戏原生无人机"
                 : inCamera ? "已注入 · 正在使用游戏原生相机"
                 : enableWideAngle ? "已注入 · 超广角已开启，等待进入游戏相机取景" : "已注入 · 超广角未开启";
+            try {
+                bool flying=inDrone&&_droneAvailable&&!detachDrone;
+                UpdateFlight(flying?new FlightOwner(active,actor.Context,actor.Player):null);
+                if(flying&&_flightPercent!=100)message+=" · 飞行速度 "+_flightPercent+"%";
+            }catch(Exception speedError){message+=" · 移速未生效："+speedError.Message;}
             if (zoomSettings.Enabled) message += " · 鼠标变焦平滑 " + zoomSettings.Strength + "% / 速率 " + zoomSettings.Rate + "%" + (motionPaused ? "，机位锁定期间暂停" : !wideCamera ? "，等待手持／无人机取景（实验）" : confirmed ? "，原生变焦已应用（实验）" : "，正在核对输出…");
             string motionNotice = motionPaused ? "，机位锁定期间暂停" : nativeMotion.FixedPoint && inDrone ? "，固定点注视接管朝向"
                 : !wideCamera ? "，等待手持／无人机取景（实验）"
@@ -389,6 +445,8 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             else if (_droneAvailable && detachDrone && droneError == null) message += " · 等待进入无人机后锁定机位（实验）";
             if (poseError != null) message += " · 无人机姿势修复暂缓：" + poseError;
             else if (_dronePoseRequested) message += _dronePose?.Enabled == true ? " · 无人机姿势修复已应用（实验）" : " · 无人机姿势修复等待本地无人机取景（实验）";
+            if (iconHideError != null) message += " · 图标隐藏修复暂缓：" + iconHideError;
+            else if (_iconHideRequested) message += _iconHide?.Enabled == true ? " · 图标隐藏修复已就绪，跟随原生隐藏状态" : " · 图标隐藏修复等待原生录像图标绘制";
             if (droneOwnership == CameraDroneOwnership.Owned) message += " · 当前账号已拥有无人机";
             else if (droneOwnership == CameraDroneOwnership.Unknown) message += " · 无人机拥有状态待确认";
             if (aspectError != null) message += " · 拍摄比例暂缓：" + aspectError;
@@ -405,13 +463,15 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             if (recordingError != null) message += " · 录像增强暂缓：" + recordingError;
             else if (recordingMessage != null) message += " · " + recordingMessage;
             if(_shots?.Active==true)message+=" · 虚拟机位已应用";
+            bool following=nativeMotion.Follow && wideCamera && FollowReadback(active);
+            if(motionSettings.Follow)message+=following?" · 跟随拍摄已生效":!inDrone||motionPaused?" · 跟随拍摄等待无人机可用":motionSettings.NeedsHeading?" · 跟随拍摄等待演员及模型朝向确认":" · 跟随拍摄等待演员确认";
             bool rotationApplied = false;
             if(rotationError!=null)message+=" · 镜头旋转暂缓："+rotationError;
             else if(_rotationSettings.Enabled)message+=" · "+_rotation.Status(out rotationApplied)+(_rotationSettings.Smooth?"（平滑）":"");
             return new(true, inCamera, message, frame.Width > 0 ? aspect : CameraAspect.Native, frame.Width, frame.Height, inDrone, focusStatus,
                 new(enableWideAngle && confirmed, droneError == null && _drone.Enabled,
                     droneError == null && _droneDetach?.Enabled == true && inDrone,
-                    rotationApplied, rotationApplied && _rotationSettings.Smooth, _dronePose?.Enabled == true), droneOwnership);
+                    rotationApplied, rotationApplied && _rotationSettings.Smooth, _dronePose?.Enabled == true, _iconHide?.Enabled == true,following), droneOwnership);
         }
         catch (Exception ex)
         {
@@ -428,7 +488,11 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             _recording?.Disarm();
             _droneDetach?.Disarm();
             _dronePose?.Disarm();
+            _iconHide?.Disarm();
             _skating?.Disarm();
+            if(_flight.Pending){
+                try {UpdateFlight(null);}catch(Exception failure){return new(true,false,"更新暂缓，移速待恢复："+failure.Message);}
+            }
             return new(true, false, "已注入 · 更新暂缓：" + ex.Message);
         }
     }
@@ -461,6 +525,14 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             _memory.Write(_cave + 4608, BitConverter.GetBytes(3));
             _memory.Write(_cave + 4500, BitConverter.GetBytes(2));
         }
+    }
+    private uint _followGeneration, _followCommand;
+    private bool FollowReadback(long camera)
+    {
+        var data=_memory.Read(_cave+4096+3968,56);
+        long age=Stopwatch.GetTimestamp()-BitConverter.ToInt64(data,40);
+        return BitConverter.ToUInt32(data,4)==_followCommand && BitConverter.ToInt64(data,24)==camera
+            && BitConverter.ToUInt32(data,52)==1 && age>=0 && age<Stopwatch.Frequency/2;
     }
     private bool MovementReadback(long active)
     {
@@ -523,6 +595,9 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             _recording?.Disarm();
             _droneDetach?.Disarm();
             _dronePose?.Disarm();
+            _iconHide?.Disarm();
+            UpdateFlight(null);
+            _iconHide?.Restore();
             _skating?.Disarm();
             _skating?.Restore();
             _dronePose?.Restore();
@@ -578,7 +653,7 @@ internal sealed partial class CameraController(GameProcessIdentity target) : ICa
             ShotRequest = Convert.ToHexString(_memory.Read(_cave + 4096 + CameraShotProtocol.RequestOffset,16)),
             ShotRig = Convert.ToHexString(_memory.Read(_cave + 4096 + CameraShotProtocol.RigOffset,88)),
             Route = _routes?.Read(),
-            DronePose = _dronePose?.ReadDiagnostics(), Skating = _skating?.ReadDiagnostics(), Camera = nativeCamera, Scene = _scene?.ReadDiagnostics(), Rotation = _rotation?.ReadDiagnostics(),
+            DronePose = _dronePose?.ReadDiagnostics(), IconHide = _iconHide?.ReadDiagnostics(), Skating = _skating?.ReadDiagnostics(), Recording = _recording?.ReadDiagnostics(), Camera = nativeCamera, Scene = _scene?.ReadDiagnostics(), Rotation = _rotation?.ReadDiagnostics(),
             PlayerTracking = new { Owner=_playerRequest.Owner, _playerRequest.Height, _playerRequest.Soft, PlayerTrackingNotice,
                 State=_playerData==0?null:Convert.ToHexString(_memory.Read(_playerData+128,56)) } };
     }

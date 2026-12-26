@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -15,7 +15,8 @@ using WpfApp1;
 internal static partial class Program
 {
     private static int _checks;
-    private static readonly string Output = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../diagnostics/sky-camera"));
+    private static readonly string Output = Path.GetFullPath(Environment.GetEnvironmentVariable("SKYCAMERA_DIAGNOSTICS_ROOT")
+        ?? Path.Combine(AppContext.BaseDirectory, "../../../../../diagnostics/sky-camera"));
     private static void Check(bool value, string name)
     { if (!value) throw new Exception(name); _checks++; Console.WriteLine("PASS " + name); }
     private static void Reject(Action action, string name)
@@ -23,6 +24,9 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==2&&args[0]=="--special-filter-preview")return CameraFilterChecks.Preview(args[1]);
+        if(args.Length==3&&args[0]=="--cartoon-preview")return CameraFilterChecks.CartoonPreview(args[1],args[2]);
+        if(args.Length==1&&args[0]=="--filter-check"){CameraFilterChecks.Run(Check);Console.WriteLine($"{_checks} filter checks passed");return 0;}
         if(args.Length==3&&args[0]=="--compatibility-live-check") return CameraCompatibilityChecks.VerifyProcess(int.Parse(args[1]),args[2]);
         if(args.Length==1&&args[0]=="--route-check") { CameraRouteChecks.Run(Check); CameraMotionChecks.Run(Check); CameraShotChecks.Run(Check); Console.WriteLine($"{_checks} route and native motion checks passed"); return 0; }
         if(args.Length==3&&args[0]=="--player-uid-observe") return CameraPlayerUidLiveCheck.Run(int.Parse(args[1]),args[2]);
@@ -35,6 +39,7 @@ internal static partial class Program
         if(args.Length==1&&args[0]=="--action-cancellation-check") { CameraActionCancellationChecks.Run(Check); Console.WriteLine($"{_checks} action cancellation checks passed"); return 0; }
         if(args.Length==2&&args[0]=="--compatibility-image-check") return CameraCompatibilityChecks.VerifyInstalledImage(args[1]);
         if(args.Length==1&&args[0]=="--subject-outline-check"){CameraSubjectOutlineChecks.Run(Check,Output,render:true);Console.WriteLine($"{_checks} subject outline checks passed");return 0;}
+        if (args.Length == 1 && args[0] == "--icon-hide-check") { CameraIconHideChecks.Run(Check); Console.WriteLine($"{_checks} icon hide checks passed"); return 0; }
         if (args.Length == 1 && args[0] == "--drone-pose-check") { CameraDronePoseChecks.Run(Check); Console.WriteLine($"{_checks} drone pose checks passed"); return 0; }
         if (args.Length == 3 && args[0] == "--camera-subject-production") return CameraSubjectLiveCheck.Run(int.Parse(args[1]),args[2]);
         if (args.Length == 3 && args[0] == "--camera-subject-coverage-production") return CameraSubjectLiveCheck.Run(int.Parse(args[1]),args[2],coverage:true);
@@ -70,13 +75,13 @@ internal static partial class Program
         if (args.Length == 3 && args[0] == "--camera-secondary-auto-experiment") return CameraSecondaryAutoExperimentCheck.Run(int.Parse(args[1]), args[2]);
         if (args.Length == 4 && args[0] == "--camera-secondary-auto-sequence") return CameraSecondaryAutoExperimentCheck.Run(int.Parse(args[1]), args[2], int.Parse(args[3]));
         if (args.Length == 3 && args[0] == "--camera-secondary-pose-check") return CameraSecondaryPreviewLiveCheck.PoseCheck(int.Parse(args[1]), args[2]);
-        if (args.Length == 3 && args[0] == "--camera-secondary-preview-smoke") return CameraSecondaryPreviewLiveCheck.Run(int.Parse(args[1]), args[2]);
-        if (args.Length != 0 && args[0] is "--scene-shader-gpu-check" or "--professional-shader-gpu-check" or "--focus-marker-shader-gpu-check" or "--route-visual-shader-gpu-check" or "--composition-guides-gpu-check" or "--tone-curve-gpu-check" or "--subject-shader-gpu-check") return SceneShaderGpuCheck.Run(args);
+        if (args.Length != 0 && args[0] is "--special-filter-gpu-check" or "--scene-shader-gpu-check" or "--professional-shader-gpu-check" or "--focus-marker-shader-gpu-check" or "--route-visual-shader-gpu-check" or "--composition-guides-gpu-check" or "--tone-curve-gpu-check" or "--subject-shader-gpu-check") return SceneShaderGpuCheck.Run(args);
         try
         {
             CameraCompatibilityChecks.Run(Check);
             if (args.Contains("--compatibility-check")) { Console.WriteLine($"{_checks} compatibility checks passed"); return 0; }
             CameraVersionChecks.Run(Check);
+            CameraIconHideChecks.Run(Check);
             CameraActionCancellationChecks.Run(Check);
             CameraSkatingChecks.Run(Check);
             CameraSkatingDiagnosticChecks.Run(Check);
@@ -98,7 +103,7 @@ internal static partial class Program
             CameraEditHistoryChecks.Run(Check);
             CameraRouteLibraryChecks.Run(Check); CameraRouteScriptChecks.Run(Check,Output);
             CameraV087Checks.Run(Check,Output);
-            CameraRotationChecks.Run(Check);
+            CameraRotationChecks.Run(Check); CameraShootingChecks.Run(Check);
             CameraSecondaryObservationChecks.Run(Check);
             CameraMonitorPhotoObservationChecks.Run(Check);
             CameraPresentationObservationChecks.Run(Check);
@@ -111,7 +116,14 @@ internal static partial class Program
             app.Startup += async (_, _) =>
             {
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-                try { if (args.Contains("--video-ui-check")) await VideoPostUi(); else if (args.Contains("--shots-ui-check")) await ShotsUi(); else if (args.Contains("--actors-ui-check")) await ActorsUi(); else if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-history-ui-check")) await RouteHistoryUi(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--image-tools-ui-check")) await Ui(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await VideoPostUi(); await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await ActorsUi(); await PlayersUi(); await MotionWorkspaceUi(); await Ui(); await SettingsUi(); await EnhancementUi(); await ShotsUi(); await RoutesUi(); await RouteTracksUi(); await RouteHistoryUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi(); await SecondaryUi(); await DebugUi(); } } catch (Exception ex) { failure = ex; }
+                try { if(args.Contains("--wall-live-ui-check")) await WallUi(); else if(args.Contains("--wall-ui-check")){await StoryUi();await WallUi();await MonitorUi();await RouteSharingUi();await HotkeysUi();} else if(args.Contains("--story-ui-check")) await StoryUi(); else if (args.Contains("--layout-ui-check"))
+                {
+                    // 桌面布局回归不需要捕获前台窗口。直方图的真实采样仍由完整套件和 --shooting-ui-check 验证。
+                    await StoryUi(); await EnhancementUi(); await Ui(); await SettingsUi(); await HotkeysUi(); await VideoPostUi();
+                    await ActorsUi(); await PlayersUi(); await MotionWorkspaceUi(); await SkatingUi(); await SubjectUi();
+                    await WallUi(); await MonitorUi(); await MonitorClipUi(); await DebugUi();
+                }
+                else if(args.Contains("--camera-update-ui-check")){await MotionWorkspaceUi();await RouteSharingUi();await RotationUi();await HotkeysUi();await Ui();} else if (args.Contains("--shooting-ui-check")) { await ShootingHistogramUi(); await SkatingUi(); await Ui(); } else if (args.Contains("--video-ui-check")) await VideoPostUi(); else if (args.Contains("--actors-ui-check")) await ActorsUi(); else if (args.Contains("--skating-ui-check")) await SkatingUi(); else if (args.Contains("--compatibility-ui-check")) await CompatibilityUi(); else if (args.Contains("--orbit-ui-check")) await OrbitUi(); else if (args.Contains("--subject-ui-check")) await SubjectUi(); else if (args.Contains("--v087-ui-check")) await V087Ui(); else if (args.Contains("--route-history-ui-check")) await RouteHistoryUi(); else if (args.Contains("--route-sharing-ui-check")) await RouteSharingUi(); else if (args.Contains("--hotkeys-ui-check")) await HotkeysUi(); else if (args.Contains("--debug-ui-check")) await DebugUi(); else if (args.Contains("--settings-ui-check")) await SettingsUi(); else if (args.Contains("--image-tools-ui-check")) await Ui(); else if (args.Contains("--enhancement-ui-check")) await EnhancementUi(); else if (args.Contains("--spatial-ui-check")) await SpatialPreviewUi(); else if (args.Contains("--players-ui-check")) await PlayersUi(); else if (args.Contains("--motion-workspace-ui-check")) await MotionWorkspaceUi(); else { await VideoPostUi(); await SkatingUi(); await CompatibilityUi(); await OrbitUi(); await SubjectUi(); await V087Ui(); await RouteSharingUi(); await HotkeysUi(); await SpatialPreviewUi(); await ActorsUi(); await PlayersUi(); await MotionWorkspaceUi(); await ShootingHistogramUi(); await Ui(); await SettingsUi(); await EnhancementUi();  await RoutesUi(); await RouteTracksUi(); await RouteHistoryUi(); await RotationUi(); await MonitorUi(); await MonitorClipUi();  await DebugUi(); } } catch (Exception ex) { failure = ex; }
                 finally { app.Shutdown(); }
             };
             app.Run(); if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
@@ -225,15 +237,41 @@ internal static partial class Program
         refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Wait(() => refresh.IsEnabled);
         Check(picker.SelectedIndex == 0, "refreshing discoveries never automatically connects an account");
-        picker.SelectedIndex = 1;
+        var comboPeer = new System.Windows.Automation.Peers.ComboBoxAutomationPeer(picker);
+        var dropdown = (System.Windows.Automation.Provider.IExpandCollapseProvider)comboPeer;
+        dropdown.Expand();
+        await Wait(() => picker.IsDropDownOpen && picker.ItemContainerGenerator.ContainerFromIndex(1) is ComboBoxItem { IsVisible: true });
+        var row = (ComboBoxItem)picker.ItemContainerGenerator.ContainerFromIndex(1);
+        Check(row.IsEnabled && row.ActualHeight > 0, "the process dropdown opens with a selectable account row");
+        var account = comboPeer.GetChildren().OfType<System.Windows.Automation.Provider.ISelectionItemProvider>().Last();
+        account.Select();
+        dropdown.Collapse();
+        await Wait(() => !picker.IsDropDownOpen);
+        Check(picker.SelectedIndex == 1 && (await VisiblePage<CameraPage>(window)).CurrentTarget == fakeIdentity,
+            "selecting a process from the expanded list updates the active camera account");
+        Render(window,"process-picker-selected");
         window.EnumerateProcesses = () => new[] { new CameraProcessEntry(321, fakeIdentity with { WindowTitle = "新标题" }, "新标题", "") };
         refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Wait(() => refresh.IsEnabled);
         Check(picker.Items.Count == 2 && ReferenceEquals(((CameraProcessEntry)picker.SelectedItem).Identity, fakeIdentity), "refresh button retains selection without adding duplicate rows after title changes");
-        picker.SelectedIndex = 0;
-        Check(window is Wpf.Ui.Controls.FluentWindow && navigation.MenuItems.Count == 6
-            && ((Wpf.Ui.Controls.NavigationViewItem)navigation.MenuItems[1]).Content.ToString()=="画面表现",
-            "camera, display and action optimization have separate navigation tabs without calibration");
+        using (var finishEnumeration = new ManualResetEventSlim())
+        {
+            window.EnumerateProcesses = () =>
+            {
+                if (!finishEnumeration.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+                return new[] { new CameraProcessEntry(321, fakeIdentity, "账号", "") };
+            };
+            refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            try { picker.SelectedIndex = 0; }
+            finally { finishEnumeration.Set(); }
+            await Wait(() => refresh.IsEnabled);
+            Check(picker.SelectedIndex == 0 && (await VisiblePage<CameraPage>(window)).CurrentTarget == null,
+                "a selection cleared during discovery must stay cleared in both the picker and camera");
+        }
+        Check(window is Wpf.Ui.Controls.FluentWindow
+            && navigation.MenuItems.Cast<Wpf.Ui.Controls.NavigationViewItem>().Select(i => i.Content.ToString())
+                .SequenceEqual(new[] { "相机增强", "画面表现", "相机滤镜", "运镜系统", "动作优化", "机位监视窗口" }),
+            "main navigation exposes the six camera workspaces in order");
         var camera = (await VisiblePage<CameraPage>(window));
         var toggle = (FeatureStateButton)camera.FindName("InjectionSwitch");
         var droneDetach = (FeatureStateButton)camera.FindName("DroneDetachSwitch");
@@ -291,18 +329,21 @@ internal static partial class Program
         Check(display.FindName("Dlss5Card")==null && display.FindName("Dlss5Switch")==null,
             "removed experimental deployment has no display controls");
         display.InspectReShadeDependencies = () => Task.FromResult(new Sky.Camera.ReShade.ReShadeDependencies(Array.Empty<string>(), true, "fixture dependencies installed"));
-        var recording = (FeatureStateButton)display.FindName("RecordingSwitch");
-        var recordingFps = (ComboBox)display.FindName("RecordingFpsPicker");
-        Check(recording.Content.ToString()=="内录优化" && !recording.IsEnabled && recordingFps.Items.Count==7,
-            "recording optimization lives on display, starts gated, and retains all seven output rates");
+        Check(display.FindName("RecordingSwitch")==null && display.FindName("RecordingFpsPicker")==null,"no separate recording controls");
+        var durationSwitch = (CheckBox)display.FindName("RecordingDurationSwitch");
+        var durationPicker = (ComboBox)display.FindName("RecordingDurationPicker");
+        Check(durationSwitch.IsChecked != true && !durationSwitch.IsEnabled && !durationPicker.IsEnabled
+            && durationPicker.Items.Count == 5 && durationPicker.SelectedIndex == 0,
+            "recording duration child defaults off with exactly one, two, three, six and twelve hours");
         var gameFpsSwitch = (FeatureStateButton)display.FindName("GameFpsSwitch");
         var gameFps = (ComboBox)display.FindName("GameFpsPicker");
+        Check(gameFpsSwitch.Content.ToString()=="帧率优化" && gameFps.Items.Count==7,"single FPS control for game and recorder");
         var photoSceneSwitch = (FeatureStateButton)display.FindName("PhotoSceneSwitch");
         var reShadePresets = (ComboBox)display.FindName("ReShadePresetPicker");
         Check(!photoSceneSwitch.IsEnabled && photoSceneSwitch.IsChecked==false && reShadePresets.Items.Count == 7
             && photoSceneSwitch.Content.ToString() == "ReShade画质调优",
             "ReShade exposes all seven presets and defaults off until an account is selected");
-        Check(new[] { "PhotoSceneTile", "GameFpsTile", "RecordingTile" }.Select(name => (Border)display.FindName(name))
+        Check(new[] { "PhotoSceneTile", "GameFpsTile" }.Select(name => (Border)display.FindName(name))
             .All(tile => tile.ActualWidth == 100 && tile.ActualHeight == 70),
             "display features share the complete 100 by 70 tile size including configuration strips");
         var displayPopup = (System.Windows.Controls.Primitives.Popup)display.FindName("DisplayOptionsPopup");
@@ -313,16 +354,12 @@ internal static partial class Program
             && displayPopup.PlacementTarget == display.FindName("PhotoSceneTile"),
             "display dropdown opens anchored configuration without enabling the feature");
         displayPopup.IsOpen = false;
-        var recordingOptionsButton=(Button)display.FindName("RecordingOptionsButton");
-        recordingOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(displayPopup.IsOpen && displayPopup.PlacementTarget==display.FindName("RecordingTile")
-            && ((StackPanel)display.FindName("RecordingOptions")).Visibility==Visibility.Visible
-            && ((StackPanel)display.FindName("PhotoSceneOptions")).Visibility==Visibility.Collapsed
-            && ((StackPanel)display.FindName("GameFpsOptions")).Visibility==Visibility.Collapsed
-            && recording.IsChecked==false,"recording dropdown uses the display popup without toggling its feature");
-        Render((FrameworkElement)display.FindName("DisplayOptionsCard"),"recording-display-options-light");
-        recordingOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(!displayPopup.IsOpen,"reopening the recording dropdown dismisses it");
+        gameFpsOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(displayPopup.IsOpen && displayPopup.PlacementTarget==display.FindName("GameFpsTile")
+            && ((StackPanel)display.FindName("GameFpsOptions")).IsAncestorOf(durationSwitch)
+            && gameFpsSwitch.IsChecked==false,"duration lives in shared FPS options");
+        gameFpsOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!displayPopup.IsOpen,"reopening the FPS dropdown dismisses it");
         Render(window,"display-light");
         photoSceneOptionsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(250);
@@ -335,7 +372,7 @@ internal static partial class Program
         var strength=(Slider)filters.FindName("StrengthSlider");
         var strengthText=(TextBlock)filters.FindName("StrengthText");
         Check(((Wpf.Ui.Controls.NavigationViewItem)navigation.MenuItems[2]).Content.ToString()=="相机滤镜"
-            && filterPicker.Items.Count==Enum.GetValues<CameraFilter>().Length && filterPicker.SelectedIndex==0 && !filterPicker.IsEnabled
+            && filterPicker.Items.Count==CameraFilterPage.FilterChoices.Length && filterPicker.SelectedIndex==0 && !filterPicker.IsEnabled
             && strength.Value==65 && !strength.IsEnabled && strength.Minimum==0 && strength.Maximum==100,
             "filter tab defaults to no filter with a gated 0 to 100 percent slider");
         var qualitySwitch=(FeatureStateButton)filters.FindName("PhotoQualitySwitch");
@@ -363,7 +400,7 @@ internal static partial class Program
             "HSL starts neutral with injection-gated hue, saturation and lightness wheels");
         var iso = (ComboBox)filters.FindName("IsoPicker");
         var shutter = (ComboBox)filters.FindName("ShutterPicker");
-        var metering = (ComboBox)filters.FindName("MeteringPicker");
+        var metering = (RadioButton)filters.FindName("MeteringCenter");
         var guides = (ComboBox)filters.FindName("GuidesPicker");
         Check(!proSwitch.IsEnabled && proSwitch.IsChecked == false && !proControls.IsEnabled && temperature.Value==6500
             && exposure.Value==0 && iso.SelectedIndex==0 && shutter.SelectedIndex==2 && guides.SelectedIndex==0,
@@ -389,15 +426,15 @@ internal static partial class Program
             "all filter feature tiles require injection and start off");
         Render(window,"filter-light");
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(250);
-        Check(All<Slider>(camera).All(s=>s.Name=="RotationStrengthSlider"), "camera uses game controls without an external zoom slider");
+        Check(All<Slider>(camera).All(s=>s.Name is "RotationStrengthSlider" or "FlightSlider"), "camera uses game controls without an external zoom slider");
         var status = (TextBlock)camera.FindName("StatusText");
         Check(!toggle.IsEnabled && toggle.IsChecked == false, "new camera session starts off without a selected target");
         Check(!camera.GameFrameRate.CanEdit && !camera.HiddenDroneRequested, "drone starts off and unavailable without injection");
         Check(!droneDetach.IsEnabled && droneDetach.IsChecked==false,"drone detach starts off and requires injection plus drone");
         Check(!wide.IsEnabled && wide.IsChecked == false, "wide angle starts off and unavailable without injection");
         Check(!aspect.IsEnabled && aspect.SelectedIndex == 0 && aspect.Items.Count == 6, "aspect starts native and requires injection");
-        Check(!recording.IsEnabled && recording.IsChecked == false && !recordingFps.IsEnabled
-            && recordingFps.SelectedIndex == 3 && recordingFps.Items.Count == 7, "recording defaults off with all seven rates and 120 FPS selected");
+        Check(!gameFpsSwitch.IsEnabled && gameFpsSwitch.IsChecked == false && !gameFps.IsEnabled
+            && gameFps.SelectedIndex == 3 && gameFps.Items.Count == 7, "recording defaults off with all seven rates and 120 FPS selected");
         Check(!All<TextBlock>(window).Any(t => t.Text.Contains("校准")), "normal camera UI has no calibration steps or requirement");
         Render(window, "camera-light");
         Check(!gameFpsSwitch.IsEnabled && gameFpsSwitch.IsChecked==false && !gameFps.IsEnabled
@@ -417,7 +454,7 @@ internal static partial class Program
         Check(droneDetach.IsEnabled && !first.DroneDetached,"owned drone unlocks lock control without enabling the hidden gate");
         Check(wide.IsEnabled && wide.IsChecked == false && !first.WideAngleEnabled, "injection does not implicitly enable wide angle");
         Check(aspect.IsEnabled && first.Aspect == CameraAspect.Native, "injection preserves native framing by default");
-        Check(recording.IsEnabled && recordingFps.IsEnabled && !first.RecordingEnabled && first.RecordingFps == 120,
+        Check(gameFpsSwitch.IsEnabled && gameFps.IsEnabled && !first.RecordingEnabled && first.RecordingFps == 120,
             "injection leaves native recording unchanged and unlocks FPS selection");
         Check(filterPicker.IsEnabled && filterPicker.SelectedIndex==0 && !strength.IsEnabled && first.Filter==CameraFilter.None,
             "injection unlocks filter choice without enabling an effect");
@@ -476,7 +513,7 @@ internal static partial class Program
         ClickFeature(photoSceneSwitch);await Wait(()=>!camera.ReShadeSettings.Enabled);
         display.InspectReShadeDependencies = () => Task.FromResult(new Sky.Camera.ReShade.ReShadeDependencies(Array.Empty<string>(),true,"fixture ready"));
         ClickFeature(photoSceneSwitch);await Wait(()=>camera.ReShadeSettings.Enabled);
-        Check(photoSceneSwitch.IsChecked==true && !photoSceneSwitch.IsActive && photoSceneSwitch.HasError && photoSceneSwitch.Background is SolidColorBrush awaitingBrush && awaitingBrush.Color==Color.FromRgb(0xE5,0xE7,0xEB),
+        Check(photoSceneSwitch.IsChecked==true && !photoSceneSwitch.IsActive && photoSceneSwitch.HasError && photoSceneSwitch.Background is SolidColorBrush awaitingBrush && awaitingBrush.Color==((SolidColorBrush)photoSceneSwitch.FindResource("SolidBackgroundFillColorBaseBrush")).Color && photoSceneSwitch.BorderBrush==photoSceneSwitch.FindResource("SystemFillColorCriticalBrush"),
             "ReShade requested state awaits addon confirmation before active indication");
         Check(((TextBlock)display.FindName("ReShadeSummary")).Text.Length > 0 && ((Button)display.FindName("ReShadeDeployButton")).IsEnabled,
             "ReShade dependency status and deployment action remain visible outside parameter popup");
@@ -529,13 +566,16 @@ internal static partial class Program
         Check(((StackPanel)filters.FindName("MeteringControls")).TranslatePoint(new Point(),proControls).Y < professionalBank.TranslatePoint(new Point(),proControls).Y,
             "metering is the first professional setting before all vertical controls");
         HslWheelUi(hue);
+        ((FrameworkElement)filters.FindName("MeteringControls")).BringIntoView(); await Task.Delay(100);
+        Render(window,"metering-histogram-light");
+        Render((FrameworkElement)filters.FindName("MeteringControls"),"metering-histogram-controls-light");
         professionalBank.BringIntoView(); await Task.Delay(100); Render(window, "professional-vertical-light");
         Render(professionalBank,"professional-vertical-bank-light"); Render(window, "contrast-light");
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window, "contrast-dark");
         Render(professionalBank,"professional-vertical-bank-dark");
         ThemeSettings.Set(ThemeChoice.Light);
         temperature.Value=8200; tint.Value=20; exposure.Value=3; iso.SelectedIndex=1; shutter.SelectedIndex=3;
-        metering.SelectedIndex=2; guides.SelectedIndex=1;
+        metering.IsChecked=true; guides.SelectedIndex=1;
         await Wait(()=>first.Professional.Temperature==8200 && first.Professional.Tint==20 && first.Professional.ExposureThirds==3
             && first.Professional.Iso==200 && first.Professional.Shutter==250 && first.Professional.Metering==CameraMetering.CenterWeighted && first.Professional.Guides==CameraGuides.Thirds);
         Check(first.Filter==CameraFilter.None && !first.GameFpsEnabled && !first.RecordingEnabled && proControls.IsEnabled,
@@ -668,13 +708,24 @@ internal static partial class Program
             "professional reset clears grading while preserving independent composition guides");
         camera.SetProfessional(savedProfessional); await Wait(()=>first.Professional==savedProfessional);
         ((ScrollViewer)filters.Content).ScrollToTop();
-        foreach(var choice in Enum.GetValues<CameraFilter>().Where(f=>f!=CameraFilter.None))
+        camera.SetProfessional(camera.Professional with { Enabled = false });
+        savedProfessional = savedProfessional with { Enabled = false };
+        foreach(var choice in CameraFilterPage.FilterChoices.Where(f=>f!=CameraFilter.None))
         {
-            filterPicker.SelectedIndex=(int)choice; await Wait(()=>first.Filter==choice);
+            filterPicker.SelectedIndex=Array.IndexOf(CameraFilterPage.FilterChoices,choice); await Wait(()=>first.Filter==choice);
             Check(((ComboBoxItem)filterPicker.SelectedItem).Content.ToString()==CameraFilters.Name(choice)
                 && ((TextBlock)filters.FindName("FilterDescription")).Text.Contains(CameraFilters.Description(choice))
                 && strength.IsEnabled&&first.FilterStrength==65&&!first.WideAngleEnabled&&!first.DroneEnabled
                 &&first.Aspect==CameraAspect.Native,"filter selection and description reach the account: "+choice);
+            if(CameraFilters.IsSpecial(choice)||choice==CameraFilter.Cartoon)
+            {
+                foreach(int level in new[]{0,35,100})
+                {
+                    strength.Value=level; await Wait(()=>first.FilterStrength==level);
+                    Check(first.Filter==choice && strengthText.Text==level+"%",choice+" retains its selection while strength reaches the account: "+level);
+                }
+                strength.Value=65;await Wait(()=>first.FilterStrength==65);
+            }
         }
         filterPicker.SelectedIndex=1; await Wait(()=>first.Filter==CameraFilter.OldMovie);
         Check(strength.IsEnabled && first.FilterStrength==65 && !first.WideAngleEnabled && !first.DroneEnabled
@@ -687,6 +738,23 @@ internal static partial class Program
         Check(!strength.IsEnabled && strength.Value==83 && !first.Disposed,"no-filter selection disables effect and retains preferred strength");
         filterPicker.SelectedIndex=1; await Wait(()=>first.Filter==CameraFilter.OldMovie);
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window,"filter-dark"); ThemeSettings.Set(ThemeChoice.Light);
+        proSwitch.IsChecked = true; await Wait(() => first.Filter == CameraFilter.None && first.Professional.Enabled);
+        Check(!filterPicker.IsEnabled && !strength.IsEnabled && !filterSwitch.IsEnabled && camera.PhotoFilter.Filter == CameraFilter.OldMovie,
+            "professional mode pauses the grade and retains original selection while locking grade controls");
+        var shootingSwitch = (FeatureStateButton)filters.FindName("EffectSwitch");
+        var shootingPicker = (ComboBox)filters.FindName("EffectPicker");
+        ClickFeature(shootingSwitch); await Wait(() => first.Professional.ShootingEffect == CameraFilter.Impact);
+        shootingPicker.SelectedIndex = 1; await Wait(() => first.Professional.ShootingEffect == CameraFilter.FishEye);
+        Check(first.Professional.Enabled && first.Filter == CameraFilter.None,
+            "independent shooting effects remain available during professional grading");
+        proSwitch.IsChecked = false; await Wait(() => first.Filter == CameraFilter.OldMovie && !first.Professional.Enabled);
+        Check(first.Professional.ShootingEffect == CameraFilter.FishEye && filterPicker.IsEnabled && strength.IsEnabled,
+            "professional disable restores grade selection without disabling independent effect");
+        ClickFeature(shootingSwitch); await Wait(() => first.Professional.ShootingEffect == CameraFilter.None);
+        var histogramSwitch = (FeatureStateButton)filters.FindName("HistogramSwitch");
+        Check(histogramSwitch.IsChecked != true && camera.Histogram != null && !camera.Histogram.Enabled
+            && histogramSwitch.IsEnabled && !metering.IsEnabled,
+            "histogram and floating view default off for every account");
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(250);
         Check(first.Filter==CameraFilter.OldMovie && first.FilterStrength==83 && leases.Count==1,
             "leaving filter tab keeps the shared injection and filter active");
@@ -706,10 +774,10 @@ internal static partial class Program
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(250);
         Check(!displayPopup.IsOpen, "leaving the game FPS menu preserves injection and closes the popup");
         Check(first.GameFpsEnabled && !first.Disposed,"leaving display keeps game FPS active");
-        Check(!first.RecordingEnabled && !first.WideAngleEnabled && !first.DroneEnabled,
-            "independent game FPS operates without recording or other camera features");
-        foreach(int i in Enumerable.Range(0,7)) { gameFps.SelectedIndex=i; await Wait(()=>first.GameFps==CameraRecordingRates.Values[i]); }
-        Check(first.GameFps==240,"all seven independent game FPS choices reach controller");
+        Check(first.RecordingEnabled && !first.WideAngleEnabled && !first.DroneEnabled,
+            "FPS optimization enables native recording too");
+        foreach(int i in Enumerable.Range(0,7)) { gameFps.SelectedIndex=i; await Wait(()=>first.GameFps==CameraRecordingRates.Values[i] && first.RecordingFps==first.GameFps); }
+        Check(first.GameFps==240,"all seven choices reach both controllers");
         gameFpsSwitch.IsChecked=false; await Wait(()=>!first.GameFpsEnabled);
         navigation.Navigate(typeof(CameraMotionPage)); await Task.Delay(250);
         Check(ReferenceEquals(motion,(await VisiblePage<CameraMotionPage>(window))) && leases.Count==1,
@@ -805,14 +873,28 @@ internal static partial class Program
             "normalized maximal strengths reach the controller together without disabling movement");
         turnStrength.Value=68;breathStrength.Value=42;smoothStrength.Value=73;
         await Wait(()=>first.Motion.Smoothness==68 && first.Motion.BreathStrength==42 && first.Zoom.Strength==73);
-        recording.IsChecked = true; await Wait(() => first.RecordingEnabled);
+        gameFpsSwitch.IsChecked = true; await Wait(() => first.RecordingEnabled);
         Check(!first.WideAngleEnabled && !first.DroneEnabled && first.Aspect == CameraAspect.Native,
             "native recording alone leaves wide angle, drone and aspect independent");
         foreach (int i in Enumerable.Range(0, 7))
         {
-            recordingFps.SelectedIndex = i; await Wait(() => first.RecordingFps == CameraRecordingRates.Values[i]);
+            gameFps.SelectedIndex = i; await Wait(() => first.RecordingFps == CameraRecordingRates.Values[i]);
         }
         Check(first.RecordingFps == 240, "every recording FPS choice reaches the production controller contract");
+        Check(durationSwitch.IsEnabled && !durationPicker.IsEnabled && !first.RecordingExtended,
+            "recording duration is a gated child rather than enabled with the parent");
+        durationSwitch.IsChecked = true; await Wait(() => first.RecordingExtended);
+        foreach(int index in Enumerable.Range(0,5))
+        {
+            durationPicker.SelectedIndex=index;
+            await Wait(() => first.RecordingHours==CameraRecordingDurations.Hours[index]);
+        }
+        Check(first.RecordingHours==12 && durationPicker.IsEnabled,"all five duration choices reach the native contract");
+        gameFpsSwitch.IsChecked=false;await Wait(()=>!first.RecordingEnabled && !first.GameFpsEnabled && !first.RecordingExtended);
+        Check(!durationPicker.IsEnabled && first.RecordingHours==12,"turning off FPS also suspends the duration extension");
+        gameFpsSwitch.IsChecked=true;await Wait(()=>first.RecordingExtended && first.RecordingEnabled && first.GameFpsEnabled);
+        durationSwitch.IsChecked = false; await Wait(() => !first.RecordingExtended);
+        Check(!durationPicker.IsEnabled && camera.RecordingDuration.Hours==12,"disabling extension retains its preferred duration");
         Render(window,"motion-enabled-light");
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window,"motion-enabled-dark");
         ThemeSettings.Set(ThemeChoice.Light);
@@ -821,22 +903,22 @@ internal static partial class Program
         Check(!All<Wpf.Ui.Controls.NavigationViewContentPresenter>(navigation).Single().IsDynamicScrollViewerEnabled
             && motionViewport.ViewportHeight>0 && motionViewport.ActualHeight<=navigation.ActualHeight,
             "motion page owns a constrained viewport at minimum window size");
-        int recordingChoice=recordingFps.SelectedIndex;
-        Wheel(recordingFps,-120); window.UpdateLayout();
-        Check(recordingFps.SelectedIndex==recordingChoice,"motion page wheel does not change the recording FPS choice");
+        int recordingChoice=gameFps.SelectedIndex;
+        Wheel(gameFps,-120); window.UpdateLayout();
+        Check(gameFps.SelectedIndex==recordingChoice,"motion page wheel does not change the recording FPS choice");
         Wheel(focusMode,-120);window.UpdateLayout();
         Check(focusMode.SelectedIndex==1,"motion page scrolling cannot accidentally change the focus behavior");
         Render(window,"motion-small-light");
         window.Width=1080; window.Height=860;
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(250);
-        Check(first.RecordingEnabled && recording.IsChecked==true && !first.Disposed,
+        Check(first.RecordingEnabled && gameFpsSwitch.IsChecked==true && !first.Disposed,
             "leaving motion page keeps native recording enhancement running");
         Check(first.Motion.Cinematic && first.Motion.Breathing,"leaving motion page keeps both effects in the existing account session");
         Check(first.Motion.SmoothMovement && first.Motion.MovementStrength==67,"movement continues after leaving its page");
         Check(first.Motion.FixedPoint && first.Motion.FocusDistance==12.5f && first.Motion.HighlightTarget,"fixed-point request and target highlight survive navigation");
         Check(first.Motion.FocusMode==CameraFocusMode.Soft,"soft-follow preference survives navigation without ending camera control");
         gameFpsSwitch.IsChecked=true; await Wait(()=>first.GameFpsEnabled);
-        Check(first.RecordingEnabled && first.GameFps==240,"game and recording targets can operate together independently");
+        Check(first.RecordingEnabled && first.GameFps==240,"game and recording share one target");
         aspect.SelectedIndex = 1; await Wait(() => first.Aspect == CameraAspect.Square);
         Check(!first.WideAngleEnabled && !first.DroneEnabled, "aspect alone does not enable wide angle or drone");
         wide.IsChecked = true; await Wait(() => first.WideAngleEnabled);
@@ -887,7 +969,7 @@ internal static partial class Program
         Check(droneDetach.IsChecked==false && !droneDetach.IsEnabled,"another account starts with drone detach disabled");
         Check(wide.IsChecked == false && !wide.IsEnabled, "second account starts with independent wide angle off state");
         Check(aspect.SelectedIndex == 0 && !aspect.IsEnabled, "another account starts with native aspect");
-        Check(recording.IsChecked == false && !recording.IsEnabled && recordingFps.SelectedIndex == 3,
+        Check(gameFpsSwitch.IsChecked == false && !gameFpsSwitch.IsEnabled && gameFps.SelectedIndex == 3,
             "another account starts with its own recording off and 120 FPS preference");
         Check(gameFpsSwitch.IsChecked==false && !gameFpsSwitch.IsEnabled && gameFps.SelectedIndex==3,
             "new account has its own game FPS disabled with default target");
@@ -938,7 +1020,7 @@ internal static partial class Program
         Check(wide.IsChecked == true && first.WideAngleEnabled && !second.WideAngleEnabled, "wide angle remains isolated and survives account switching");
         Check(aspect.SelectedIndex == 1 && first.Aspect == CameraAspect.Square && second.Aspect == CameraAspect.Native,
             "aspect survives switching and stays bound to its original account");
-        Check(recording.IsChecked == true && recordingFps.SelectedIndex == 6 && first.RecordingEnabled && !second.RecordingEnabled,
+        Check(gameFpsSwitch.IsChecked == true && gameFps.SelectedIndex == 6 && first.RecordingEnabled && !second.RecordingEnabled,
             "recording switch and FPS survive account switching without affecting the other process");
         Check(gameFpsSwitch.IsChecked==true && gameFps.SelectedIndex==6 && first.GameFpsEnabled && !second.GameFpsEnabled,
             "game FPS keeps separate account ownership and preference while hidden");
@@ -947,18 +1029,18 @@ internal static partial class Program
         navigation.Navigate(typeof(CameraFilterPage)); await Task.Delay(250);
         Check(qualitySwitch.IsChecked==true && repairStrength.Value==.5 && !second.Quality.Enabled,"AI watcher and repair strength survive account switching independently");
         Check(camera.ReShadeSettings.PresetIndex==1 && Math.Abs(camera.ReShadeSettings.Sharpen-.6)<.001,"ReShade preset and parameters survive account switching");
-        Check(proSwitch.IsChecked==true && temperature.Value==8200 && first.Professional==savedProfessional && !second.Professional.Enabled
+        Check(proSwitch.IsChecked==false && temperature.Value==8200 && first.Professional==savedProfessional && !second.Professional.Enabled
             && hue.Value == -35 && hslSaturation.Value == 25 && hslLightness.Value == 10,
             "professional settings and HSL controls survive navigation and remain isolated per account");
         Check(ReferenceEquals(filters,(await VisiblePage<CameraFilterPage>(window))),"filter navigation reuses the same page instance");
         ThemeSettings.Set(ThemeChoice.Dark); await Task.Delay(100); Render(window,"display-dark");
         ThemeSettings.Set(ThemeChoice.Light);
         navigation.Navigate(typeof(CameraPage)); await Task.Delay(250);
-        recording.IsChecked = false; await Wait(() => !first.RecordingEnabled);
+        gameFpsSwitch.IsChecked = false; await Wait(() => !first.RecordingEnabled);
         Check(first.WideAngleEnabled && first.DroneEnabled && first.Aspect == CameraAspect.Square,
             "disabling recording preserves all other camera features");
-        Check(first.GameFpsEnabled,"disabling recording leaves independent game FPS running");
-        recording.IsChecked = true; await Wait(() => first.RecordingEnabled);
+        Check(!first.GameFpsEnabled,"disabling FPS restores both game and recording");
+        gameFpsSwitch.IsChecked = true; await Wait(() => first.RecordingEnabled);
         droneDetach.IsChecked=false; await Wait(()=>!first.DroneDetached);
         Check(first.DroneEnabled && camera.HiddenDroneRequested,"unlocking the drone retains the session's hidden entry");
         Check(first.WideAngleEnabled && toggle.IsChecked==true && !first.Disposed,"drone unlock preserves wide angle and the running injection");
@@ -977,7 +1059,7 @@ internal static partial class Program
         Check(droneDetach.IsChecked == true && !droneDetach.IsEnabled,"failed close retains hover request and gates changes until cleanup retry");
         Check(wide.IsChecked == true, "failed close retains the wide angle request until restoration succeeds");
         Check(aspect.SelectedIndex == 1, "failed close retains aspect for cleanup retry");
-        Check(recording.IsChecked == true && recordingFps.SelectedIndex == 6,
+        Check(gameFpsSwitch.IsChecked == true && gameFps.SelectedIndex == 6,
             "failed restore retains native recording request and selected FPS");
         Check(gameFpsSwitch.IsChecked==true && gameFps.SelectedIndex==6,"failed restoration retains independent game FPS request");
         Check(smoothZoom.IsChecked == true && !smoothZoom.IsEnabled && smoothStrength.Value == 73,
@@ -999,7 +1081,7 @@ internal static partial class Program
         Check(filterPicker.SelectedIndex==1 && strength.Value==83 && !filterPicker.IsEnabled,
             "failed restoration retains filter request and disables further changes");
         Check(qualitySwitch.IsChecked==true && qualitySwitch.IsEnabled && firstRepair.Strength==.5,"native restoration failure retains independent AI watcher and parameters");
-        Check(proSwitch.IsChecked==true && !proSwitch.IsEnabled && camera.Professional==savedProfessional, "failed restoration retains professional snapshot for retry");
+        Check(proSwitch.IsChecked==false && !proSwitch.IsEnabled && camera.Professional==savedProfessional, "failed restoration retains professional snapshot for retry");
         first.FailRestore = false; toggle.IsChecked = false;
         await Wait(() => first.Disposed && leases[0].Disposed);
         Check(toggle.IsChecked == false, "turning off restores and releases only the selected account");
@@ -1023,8 +1105,8 @@ internal static partial class Program
         Check(droneDetach.IsChecked == false && !droneDetach.IsEnabled && !first.DroneDetached,"successful close clears hover only after restoration completes");
         Check(wide.IsChecked == false && !wide.IsEnabled && !first.WideAngleEnabled, "successful injection close resets wide angle and disables its control");
         Check(aspect.SelectedIndex == 0 && !aspect.IsEnabled, "successful close resets aspect to native");
-        Check(recording.IsChecked == false && !recording.IsEnabled && !first.RecordingEnabled
-            && recordingFps.SelectedIndex == 6, "successful close resets recording toggle and retains account FPS preference");
+        Check(gameFpsSwitch.IsChecked == false && !gameFpsSwitch.IsEnabled && !first.RecordingEnabled
+            && gameFps.SelectedIndex == 6, "successful close resets recording toggle and retains account FPS preference");
         Check(gameFpsSwitch.IsChecked==false && !gameFpsSwitch.IsEnabled && !first.GameFpsEnabled && gameFps.SelectedIndex==6,
             "successful close resets independent game FPS while retaining target preference");
         Check(filterPicker.SelectedIndex==0 && !strength.IsEnabled && strength.Value==83 && first.Filter==CameraFilter.None,
@@ -1065,8 +1147,8 @@ internal static partial class Program
             "in-flight injection keeps cinematic and breathing unavailable across navigation");
         pendingNavigation.Navigate(typeof(DisplayPage)); await Task.Delay(250);
         var pendingDisplay=(await VisiblePage<DisplayPage>(pendingWindow));
-        Check(!((FeatureStateButton)pendingDisplay.FindName("RecordingSwitch")).IsEnabled
-            && !((ComboBox)pendingDisplay.FindName("RecordingFpsPicker")).IsEnabled,
+        Check(!((FeatureStateButton)pendingDisplay.FindName("GameFpsSwitch")).IsEnabled
+            && !((ComboBox)pendingDisplay.FindName("GameFpsPicker")).IsEnabled,
             "recording optimization on display waits for completed injection");
         Check(!((FeatureStateButton)pendingDisplay.FindName("GameFpsSwitch")).IsEnabled
             && !((ComboBox)pendingDisplay.FindName("GameFpsPicker")).IsEnabled,"game FPS waits for completed injection across pages");
@@ -1152,7 +1234,7 @@ internal static partial class Program
         internal bool Disposed;
         public void Dispose() { Check(Environment.CurrentManagedThreadId == _thread, "camera lease releases on original UI thread"); Disposed = true; }
     }
-    private sealed class FakeCamera : ICameraSkatingController, ICameraCompatibilitySource, ICameraDronePoseController, ICameraController, ICameraRigController, ICameraRotationController, ICameraRouteController, ICameraRouteMarkerController, ICameraPlayerTrackingController, ICameraSpatialPreviewController, ICameraFocusTargetController, ICameraRouteVisualController, ICameraSubjectController, ICameraOrbitController
+    private sealed class FakeCamera : ICameraSkatingController, ICameraCompatibilitySource, ICameraDronePoseController, ICameraIconHideController, ICameraController, ICameraFlightSpeed, ICameraRigController, ICameraRotationController, ICameraRouteController, ICameraRouteMarkerController, ICameraPlayerTrackingController, ICameraSpatialPreviewController, ICameraFocusTargetController, ICameraRouteVisualController, ICameraSubjectController, ICameraOrbitController
     {
         internal CameraOrbitProgress OrbitProgress=new();
         internal int OrbitStarts,OrbitStops,OrbitThread;
@@ -1174,6 +1256,8 @@ internal static partial class Program
             if(!InDrone||!Motion.FixedPoint||ObservedFocus==null)throw new InvalidDataException("fixture focus unavailable");
             return Motion.FocusTarget??ObservedFocus;
         }
+        internal int SpeedPercent;
+        public void SetFlightSpeed(int percent)=>SpeedPercent=percent;
         internal int SpatialReads, SpatialReadThread;
         public CameraSpatialPose ReadSpatialPose(CancellationToken token)
         {
@@ -1215,6 +1299,8 @@ internal static partial class Program
         public CompatibilityReport Compatibility { get; set; }
         internal volatile bool SuppressFeatureConfirmation, FailInjection;
         internal bool DronePoseRepair;
+        internal bool IconHideRepair;
+        public void SetIconHideRepair(bool enabled) => IconHideRepair = enabled;
         internal volatile bool SkatingRequested, SkatingConfirmed, SkatingHeadingRequested, SkatingUprightRequested;
         public void SetSkatingUpright(bool enabled) => SkatingUprightRequested = enabled;
         public bool SkatingUprightActive => SkatingActive && SkatingUprightRequested;
@@ -1257,15 +1343,16 @@ internal static partial class Program
             if (FailInjection) throw new IOException("fixture injection rejected");
             Injected = true;
         }
+        public volatile bool RecordingExtended; public volatile int RecordingHours;
         public CameraStatus Update(bool enableWideAngle = false, bool enableDrone = false, CameraAspect aspect = CameraAspect.Native,
             bool enableRecording = false, int recordingFps = CameraRecordingRates.Default,
             bool enableGameFps = false, int gameFps = CameraRecordingRates.Default,
-            CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null)
-        { if(OrbitProgress.Active&&(!InDrone||detachDrone||Map!="CandleSpace"))OrbitProgress=new(3);Motion = motionSettings ?? CameraMotion.Default; Zoom = zoomSettings ?? CameraZoom.Default; Quality = quality ?? CameraPhotoQuality.Default; Professional = professional ?? CameraProfessional.Default; WideAngleEnabled = enableWideAngle; DroneEnabled = enableDrone; DroneDetached=detachDrone; Aspect = aspect; RecordingEnabled = enableRecording;
+            CameraFilter filter = CameraFilter.None, int filterStrength = CameraFilters.DefaultStrength, bool detachDrone = false, CameraProfessional professional = null, CameraPhotoQuality quality = null, CameraZoom zoomSettings = null, CameraMotion motionSettings = null, bool extendRecording = false, int recordingHours = CameraRecordingDurations.DefaultHours)
+        { RecordingExtended = extendRecording; RecordingHours = recordingHours; if(OrbitProgress.Active&&(!InDrone||detachDrone||Map!="CandleSpace"))OrbitProgress=new(3);Motion = motionSettings ?? CameraMotion.Default; Zoom = zoomSettings ?? CameraZoom.Default; Quality = quality ?? CameraPhotoQuality.Default; Professional = professional ?? CameraProfessional.Default; WideAngleEnabled = enableWideAngle; DroneEnabled = enableDrone; DroneDetached=detachDrone; Aspect = aspect; RecordingEnabled = enableRecording;
             RecordingFps = recordingFps; GameFpsEnabled = enableGameFps; GameFps = gameFps; Filter=filter; FilterStrength=filterStrength; return new(true, InCamera, InCamera ? "ready" : "waiting", InDrone:InDrone,
-                Features: SuppressFeatureConfirmation ? default : new(enableWideAngle && InCamera, enableDrone, detachDrone && InDrone, Rotation.Enabled, Rotation.Enabled && Rotation.Smooth, DronePoseRepair && InDrone), DroneOwnership:Ownership,
+                Features: SuppressFeatureConfirmation ? default : new(enableWideAngle && InCamera, enableDrone, detachDrone && InDrone, Rotation.Enabled, Rotation.Enabled && Rotation.Smooth, DronePoseRepair && InDrone, IconHideRepair, Motion.Follow && Motion.FollowActor!=null && InDrone && !DroneDetached), DroneOwnership:Ownership,
                 Focus:Motion.FixedPoint&&ObservedFocus!=null?CameraFocusStatus.Active:CameraFocusStatus.Off); }
-        public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; SkatingUprightRequested = SkatingHeadingRequested = SkatingRequested = DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
+        public void Dispose() { if(FailRestore) throw new IOException("fixture restore failure"); Zoom = CameraZoom.Default; Motion = CameraMotion.Default; SkatingUprightRequested = SkatingHeadingRequested = SkatingRequested = IconHideRepair = DronePoseRepair = DroneEnabled = DroneDetached = WideAngleEnabled = RecordingEnabled = GameFpsEnabled = false; Filter=CameraFilter.None; Disposed = true; }
     }
     private static async Task<T> VisiblePage<T>(DependencyObject root) where T : DependencyObject
     {

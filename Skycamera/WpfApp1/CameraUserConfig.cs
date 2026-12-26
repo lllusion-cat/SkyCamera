@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,7 +7,7 @@ using InfiniteEnergy.Camera;
 
 namespace WpfApp1;
 
-internal enum CameraConfigArea { All, Enhancement, Filters, Professional, Quality, Guides, Display, Motion, Hsl, MasterCurve, RedCurve, GreenCurve, BlueCurve }
+internal enum CameraConfigArea { All, Enhancement, Filters, Professional, Quality, Guides, Display, Motion, Hsl, MasterCurve, RedCurve, GreenCurve, BlueCurve, ShootingEffects }
 
 // Preferences only. Never persist controllers, process identities or live targets.
 internal sealed record CameraUserPreferences
@@ -17,12 +17,15 @@ internal sealed record CameraUserPreferences
         var d = new CameraUserPreferences();
         return area switch {
             CameraConfigArea.All => d,
-            CameraConfigArea.Enhancement => this with { Rotation = d.Rotation },
+            CameraConfigArea.Enhancement => this with { FlightPercent = 100, Rotation = d.Rotation },
             CameraConfigArea.Filters => this with { Aspect = d.Aspect, Filter = d.Filter, FilterStrength = d.FilterStrength },
-            CameraConfigArea.Professional => this with { Professional = d.Professional },
+            CameraConfigArea.Professional => this with { Professional = d.Professional with { ShootingEffect = Professional.ShootingEffect, EffectStrength = Professional.EffectStrength } },
+            CameraConfigArea.ShootingEffects => this with { SelectedEffect = d.SelectedEffect,
+                Professional = Professional with { ShootingEffect = CameraFilter.None, EffectStrength = d.Professional.EffectStrength } },
             CameraConfigArea.Quality => this with { Quality = d.Quality, RepairStrength = d.RepairStrength, RepairTileSize = d.RepairTileSize, RepairOverlap = d.RepairOverlap },
             CameraConfigArea.Guides => this with { Guides = d.Guides },
-            CameraConfigArea.Display => this with { SubjectColor = d.SubjectColor, SubjectOutline = d.SubjectOutline, GameFps = d.GameFps, RecordingFps = d.RecordingFps,
+            CameraConfigArea.Display => this with { SubjectColor = d.SubjectColor, SubjectOutline = d.SubjectOutline, GameFps = d.GameFps, 
+                RecordingHours = d.RecordingHours,
                 Quality = Quality with { SceneResolution = false }, ReShade = d.ReShade },
             CameraConfigArea.Motion => this with { Orbit = d.Orbit, Motion = d.Motion, Zoom = d.Zoom },
             CameraConfigArea.Hsl => this with { Professional = Professional with { HueDegrees = 0, HslSaturation = 0, HslLightness = 0 } },
@@ -33,14 +36,18 @@ internal sealed record CameraUserPreferences
             _ => throw new ArgumentOutOfRangeException(nameof(area))
         };
     }
+    public int FlightPercent { get; init; } = 100;
     public CameraAspect Aspect { get; init; } = CameraAspect.Square;
     public CameraFilter Filter { get; init; } = CameraFilter.OldMovie;
+    public CameraFilter SelectedEffect { get; init; } = CameraFilter.Impact;
     public CameraGuides Guides { get; init; } = CameraGuides.Thirds;
     public int FilterStrength { get; init; } = CameraFilters.DefaultStrength;
     public CameraSubjectColor SubjectColor { get; init; } = CameraSubjectColor.Green;
     public CameraSubjectOutline SubjectOutline { get; init; } = CameraSubjectOutline.None;
     public int GameFps { get; init; } = CameraRecordingRates.Default;
-    public int RecordingFps { get; init; } = CameraRecordingRates.Default;
+    // 只兼容读取旧配置；帧率始终以 GameFps 为准。
+    [JsonIgnore] public int RecordingFps { get => GameFps; init { } }
+    public int RecordingHours { get; init; } = CameraRecordingDurations.DefaultHours;
     public CameraProfessional Professional { get; init; } = CameraProfessional.Default;
     public CameraPhotoQuality Quality { get; init; } = CameraPhotoQuality.Default;
     public double RepairStrength { get; init; } = .65;
@@ -53,10 +60,10 @@ internal sealed record CameraUserPreferences
     public CameraRotation Rotation { get; init; } = CameraRotation.Default;
     internal CameraUserPreferences Normalize()
     {
-        if (!Enum.IsDefined(Aspect) || !Enum.IsDefined(Filter) || !Enum.IsDefined(Guides)
+        if (!CameraFilters.IsSpecial(SelectedEffect) || !Enum.IsDefined(Aspect) || !Enum.IsDefined(Filter) || !Enum.IsDefined(Guides)
             || !Enum.IsDefined(SubjectColor) || !Enum.IsDefined(SubjectOutline)
             || FilterStrength is < 0 or > 100 || !CameraRecordingRates.Values.Contains(GameFps)
-            || !CameraRecordingRates.Values.Contains(RecordingFps)
+            || FlightPercent is <20 or >500 || !CameraRecordingDurations.Hours.Contains(RecordingHours)
             || Professional == null || Quality == null || Motion == null || Zoom == null || Rotation == null)
             throw new InvalidDataException("配置参数无效。");
         // Validate disabled preferences too, before stripping activation flags.
@@ -66,13 +73,13 @@ internal sealed record CameraUserPreferences
         (ReShade ?? throw new InvalidDataException("ReShade 参数缺失。")).Validate();
         (Orbit ?? throw new InvalidDataException("环绕参数缺失。 ")).Validate();CameraMotion.Validate(Motion); CameraZoom.Validate(Zoom); CameraRotation.Validate(Rotation);
         return this with {
-            Professional = Professional with { Enabled = false, Guides = CameraGuides.None },
+            Professional = Professional with { Enabled = false, Guides = CameraGuides.None, ShootingEffect = CameraFilter.None },
             Quality = Quality with { Enabled = false, SceneResolution = false },
             ReShade = ReShade with { Enabled = false },
             Motion = Motion with { Cinematic = false, Breathing = false, SmoothMovement = false,
-                FixedPoint = false, FocusTarget = null, FocusRevision = 0, HighlightTarget = false, TargetSeeThrough = false },
+                Follow = false, FixedPoint = false, FocusTarget = null, FocusRevision = 0, HighlightTarget = false, TargetSeeThrough = false },
             Zoom = Zoom with { Enabled = false },
-            Rotation = Rotation with { Enabled = false, Smooth = false, Keys = CameraRotationKeys.Default }
+            Rotation = Rotation with { Enabled = false, Smooth = false, FpvFlight = false, ManualInput = true, Keys = CameraRotationKeys.Default }
         };
     }
 }

@@ -21,6 +21,14 @@ internal static class CameraRouteScriptChecks
         check(Path.GetFileName(file)=="社区 _ 环绕.skyroute"&&Path.GetDirectoryName(file)==root,"export derives a safe file name from the track without escaping the configured directory");
         string same=script.Write(root,AppInformation.Version);
         check(Path.GetFileName(same)=="社区 _ 环绕（2）.skyroute"&&File.ReadAllText(file)==File.ReadAllText(same),"repeated exports receive a numbered name and preserve existing community scripts");
+        var origin=route.Points[0].Pose;
+        string relativeFile=script.Relative().Write(root,AppInformation.Version);
+        var relative=CameraRouteScript.Read(relativeFile,AppInformation.Version);
+        check(!File.ReadAllText(relativeFile).Contains("\"Map\"") && relative.IsRelative && CameraRoute.V(relative.Track.Route.Points[0].Pose)==System.Numerics.Vector3.Zero,"portable file has no map or absolute origin");
+        var placed=relative.Place(new("NewMap",origin with{X=origin.X+15,Y=origin.Y-20,Z=origin.Z+3})).Track.Route;
+        check(placed.Target==new CameraRouteTarget("NewMap",22,-12,12) && placed.Points.All(p=>p.Map=="NewMap")
+            && placed.Points[0].Pose==origin with{X=origin.X+15,Y=origin.Y-20,Z=origin.Z+3}
+            && placed.Points[1].Pose.X==route.Points[1].Pose.X+15,"placement translates both camera and focus but retains optics");
         string futureVersion=new Version(Version.Parse(AppInformation.Version).Major+1,0,0,0).ToString(4);
         check(CameraRouteScript.Read(file,futureVersion).Track.Route.Target==route.Target,"a newer application reads the established older script format");
         bool Bad(Action action){try{action();return false;}catch(Exception ex)when(ex is InvalidDataException or System.Text.Json.JsonException){return true;}}

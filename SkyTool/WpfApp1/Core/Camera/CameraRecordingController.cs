@@ -13,20 +13,40 @@ internal sealed class CameraRecordingController(ActivityMemory memory)
     private long _sampleRenderer, _sampleTime;
     private uint _sampleFrame;
     private int? _measuredFps;
-    private readonly bool[] _installed = new bool[7];
-    private readonly byte[][] _jumps = new byte[7][];
+    private readonly bool[] _installed = new bool[10];
+    private readonly byte[][] _jumps = new byte[10][];
     // Install consumers before the producer. Remove the producer first.
     private static readonly long[] Sites = { CameraRecordingHookCode.StopSite, CameraRecordingHookCode.LimitSite,
         CameraRecordingHookCode.ExitSite, CameraRecordingHookCode.RenderSite, CameraRecordingHookCode.BitrateSite,
-        CameraRecordingHookCode.ResultSite, CameraRecordingHookCode.FpsSite };
+        CameraRecordingHookCode.ResultSite, CameraRecordingHookCode.DurationSite,
+        CameraRecordingHookCode.ProgressSite, CameraRecordingHookCode.SavingSite, CameraRecordingHookCode.FpsSite };
     private static readonly byte[][] Originals = { CameraRecordingHookCode.StopOriginal, CameraRecordingHookCode.LimitOriginal,
         CameraRecordingHookCode.ExitOriginal, CameraRecordingHookCode.RenderOriginal, CameraRecordingHookCode.BitrateOriginal,
-        CameraRecordingHookCode.ResultOriginal, CameraRecordingHookCode.FpsOriginal };
+        CameraRecordingHookCode.ResultOriginal, CameraRecordingHookCode.DurationOriginal,
+        CameraRecordingHookCode.ProgressOriginal, CameraRecordingHookCode.SavingOriginal, CameraRecordingHookCode.FpsOriginal };
     private static readonly int[] Offsets = { CameraRecordingNativeCode.Stop, CameraRecordingNativeCode.Limit,
         CameraRecordingNativeCode.Exit, CameraRecordingNativeCode.Render, CameraRecordingNativeCode.Bitrate,
-        CameraRecordingNativeCode.Result, CameraRecordingNativeCode.Fps };
+        CameraRecordingNativeCode.Result, CameraRecordingNativeCode.Duration,
+        CameraRecordingNativeCode.Progress, CameraRecordingNativeCode.Saving, CameraRecordingNativeCode.Fps };
     internal bool Installed => _installed.All(x => x);
     internal int ActiveFps => _cave == 0 ? 0 : memory.Int32(_cave + 4096 + 40);
+    internal object ReadDiagnostics()
+    {
+        if (_cave == 0) return null;
+        try
+        {
+            long data = _cave + 4096;
+            long context = BitConverter.ToInt64(memory.Read(data + 8, 8));
+            long platform = memory.Pointer(context + 0x78);
+            long owner = BitConverter.ToInt64(memory.Read(data + 32, 8));
+            return new { State = Convert.ToHexString(memory.Read(data, 128)),
+                NativeRecording = memory.Byte(platform + 0x2F18),
+                NativeStartPending = memory.Float(platform + 0x2F1C),
+                RecorderAvailable = owner != 0 ? memory.Byte(owner + 0x79) : (byte?)null,
+                NativeCap = memory.Int32(memory.Pointer(memory.Pointer(context + 0x88) + 0x190) + 0x4B4) };
+        }
+        catch (Exception ex) { return new { ReadError = ex.Message }; }
+    }
     internal void Install()
     {
         if (Installed) return;
@@ -60,10 +80,12 @@ internal sealed class CameraRecordingController(ActivityMemory memory)
         if (!memory.Read(memory.ModuleBase + rva, expected.Length).SequenceEqual(expected))
             throw new InvalidDataException("原生录像指令校验失败，未覆盖现有修改");
     }
-    internal string Update(bool enabled, int fps, long context, long player, bool gameEnabled = false, int gameFps = CameraRecordingRates.Default)
+    internal string Update(bool enabled, int fps, long context, long player, bool gameEnabled = false, int gameFps = CameraRecordingRates.Default,
+        bool extendDuration = false, int durationHours = CameraRecordingDurations.DefaultHours)
     {
         CameraRecordingRates.Require(fps);
         CameraRecordingRates.Require(gameFps);
+        int durationSeconds = CameraRecordingDurations.Seconds(durationHours);
         if (enabled || gameEnabled) Install();
         if (_cave == 0) return null;
         for (int i = 0; i < Sites.Length; i++) if (_installed[i]) Require(Sites[i], _jumps[i]);
@@ -104,15 +126,21 @@ internal sealed class CameraRecordingController(ActivityMemory memory)
         if (BitConverter.ToInt64(memory.Read(data + 96, 8)) != gameConfiguration)
             throw new InvalidDataException("游戏帧率参数读回不一致");
         long configuration = ((long)frame << 32) | (uint)(enabled ? fps : 0);
+        int seconds = enabled && extendDuration ? durationSeconds : 0;
+        memory.Write(data + 116, BitConverter.GetBytes(seconds));
+        if (memory.Int32(data + 116) != seconds) throw new InvalidDataException("录制时长参数读回不一致");
         memory.Write(data, BitConverter.GetBytes(configuration));
         if (BitConverter.ToInt64(memory.Read(data, 8)) != configuration)
             throw new InvalidDataException("录像参数读回不一致");
         int active = ActiveFps;
+        int activeSeconds = memory.Int32(data + 120);
         string recording = active == 0 && memory.Int32(data + 68) != 0
-            ? "原生编码器启动失败，游戏帧率保持原设置；请降低录像输出帧率后重试"
-            : active != 0 ? $"内录优化：采集 {active} FPS" + (enabled && active != fps ? $"，下次 {fps} FPS" : !enabled ? "，结束后关闭增强" : "")
-            : enabled ? $"内录优化：输出目标 {fps} FPS，使用游戏内录像按钮" : null;
+            ? "原生编码器启动失败，游戏帧率保持原设置；请降低目标帧率后重试"
+            : active != 0 ? $"原生录像：采集 {active} FPS" + (enabled && active != fps ? $"，下次 {fps} FPS" : !enabled ? "，结束后关闭增强" : "")
+            : enabled ? $"原生录像：输出目标 {fps} FPS，使用游戏内录像按钮" : null;
         string game = gameEnabled ? $"游戏目标 {gameFps} FPS" + (_measuredFps is int measured ? $"，渲染约 {measured} FPS" : "，正在读取实际帧率") : null;
+        if (recording != null && (active != 0 ? activeSeconds > 0 : seconds > 0))
+            recording += $"，单段上限 {(active != 0 ? activeSeconds : seconds) / 3600} 小时";
         return game != null && recording != null ? game + " · " + recording : game ?? recording;
     }
     internal void Disarm()
@@ -121,6 +149,7 @@ internal sealed class CameraRecordingController(ActivityMemory memory)
         {
             memory.Write(_cave + 4096, BitConverter.GetBytes(0L));
             memory.Write(_cave + 4096 + 96, BitConverter.GetBytes(0L));
+            memory.Write(_cave + 4096 + 116, BitConverter.GetBytes(0));
         }
     }
     internal void Restore()
@@ -129,7 +158,7 @@ internal sealed class CameraRecordingController(ActivityMemory memory)
         if (memory.HasExited) return;
         // Detach configuration production before checking in-flight work. An
         // already entered trampoline is kept until it has published its owner.
-        RestoreSite(6);
+        RestoreSite(Sites.Length - 1);
         if (_cave != 0)
         {
             var timer = Stopwatch.StartNew();
@@ -142,7 +171,7 @@ internal sealed class CameraRecordingController(ActivityMemory memory)
                 if (memory.HasExited) return;
             }
         }
-        for (int i = 5; i >= 0; i--) RestoreSite(i);
+        for (int i = Sites.Length - 2; i >= 0; i--) RestoreSite(i);
         if (_cave != 0 && !_everInstalled) { memory.FreeUninstalled(_cave); _cave = 0; }
     }
     private void RestoreSite(int i)

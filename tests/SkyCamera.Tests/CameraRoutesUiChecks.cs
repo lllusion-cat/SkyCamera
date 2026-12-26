@@ -15,7 +15,7 @@ internal static partial class Program
         var target=new GameProcessIdentity(27654,6321,"Sky","C:/routes-ui/Sky.exe","");var other=target with{ProcessId=27655};
         var window=new MainWindow(preview:true);window.Show();await Task.Delay(100);
         var camera=(await VisiblePage<CameraPage>(window));var native=new FakeCamera{InCamera=true};var lease=new FakeLease();
-        camera.CreateController=_=>native;camera.AcquireLease=_=>lease;camera.CreateRouteStore=t=>new(t,root);camera.CreateShotStore=t=>new(t,Path.Combine(root,"shots"));camera.Select(target);
+        camera.CreateController=_=>native;camera.AcquireLease=_=>lease;camera.CreateRouteStore=t=>new(t,root);camera.Select(target);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(100);
         var page=(await VisiblePage<CameraMotionPage>(window));var list=(ListBox)page.FindName("RouteList");var name=(TextBox)page.FindName("RouteNameInput");
         var record=(Button)page.FindName("RouteRecordButton");var play=(Button)page.FindName("RoutePlayButton");var pause=(Button)page.FindName("RoutePauseButton");var stop=(Button)page.FindName("RouteStopButton");
@@ -24,7 +24,7 @@ internal static partial class Program
         Check(list.Items.Count==0&&!record.IsEnabled&&!play.IsEnabled&&!pause.IsEnabled&&!stop.IsEnabled,"route editor starts empty and all playback is gated before injection");
         Check(!enter.IsEnabled&&!((Expander)page.FindName("RouteCameraOptions")).IsExpanded&&!((Expander)page.FindName("RouteTargetOptions")).IsExpanded,
             "keyframe enter is unavailable without a drone and both detail menus start collapsed");
-        ((FeatureStateButton)camera.FindName("InjectionSwitch")).IsChecked=true;await Wait(()=>camera.RecordingFrameRate.CanEdit);
+        ((FeatureStateButton)camera.FindName("InjectionSwitch")).IsChecked=true;await Wait(()=>camera.GameFrameRate.CanEdit);
         Check(!record.IsEnabled,"route capture independently refuses handheld photography");native.InDrone=true;await Wait(()=>record.IsEnabled);
         name.Text="开场";Click("RouteRecordButton");await Wait(()=>!camera.Routes.Busy&&list.Items.Count==1);var first=camera.Routes.Route.Points[0];
         Check(first.Name=="开场"&&first.Pose==native.Pose&&first.Hold==0&&first.Path==CameraRoutePath.Curve&&!play.IsEnabled,"route capture stores the displayed drone optics and defaults to continuous smooth movement");
@@ -77,10 +77,10 @@ internal static partial class Program
         viewport.BeginPointDrag(selectedForDrag.Id,viewport.Project(CameraRoute.V(selectedForDrag.Pose)));
         camera.SetMotion(new(FixedPoint:true));camera.SetRotation(new(){Enabled=true});Click("RoutePlayButton");await Wait(()=>!camera.Routes.Busy&&camera.Routes.Progress.Active);
         Check(!viewport.Dragging&&!viewport.BeginPointDrag(selectedForDrag.Id,new Point(100,100)),"starting playback cancels pending spatial edits and gates further dragging");
-        Check(native.RouteStarts==1&&native.RouteThread!=Environment.CurrentManagedThreadId&&!camera.MotionControls.CanEdit&&!record.IsEnabled&&!list.IsEnabled&&!camera.Shots.CanOperate&&pause.IsEnabled&&stop.IsEnabled,
+        Check(native.RouteStarts==1&&native.RouteThread!=Environment.CurrentManagedThreadId&&!camera.MotionControls.CanEdit&&!record.IsEnabled&&!list.IsEnabled&&pause.IsEnabled&&stop.IsEnabled,
             "route playback runs on account worker and gates conflicting shot and motion edits while keeping pause and stop accessible");
         await Wait(()=>!native.Rotation.Enabled&&!native.Motion.FixedPoint);Check(camera.Rotation.Enabled,"route temporarily suspends roll hook and releases independent focus without erasing rotation preference");
-        camera.SetRecordingEnabled(true);await Wait(()=>native.RecordingEnabled);Check(camera.RecordingFrameRate.CanEdit,"native recording controls remain usable during route playback");
+        camera.SetGameFrameRateEnabled(true);await Wait(()=>native.RecordingEnabled);Check(camera.GameFrameRate.CanEdit,"native recording controls remain usable during route playback");
         ((RadioButton)page.FindName("ManualPageButton")).IsChecked=true;await Task.Delay(60);
         Check(camera.Routes.Progress.Active&&!record.IsVisible&&page.FindName("RecordingTile")==null,
             "switching to manual page preserves active keyframe playback with recording moved to display");
@@ -102,7 +102,7 @@ internal static partial class Program
         native.Map="Prairie";Click("RoutePlayButton");await Wait(()=>!camera.Routes.Busy);Check(camera.Routes.Notice.Contains("未完成")&&native.RouteStarts==1&&!native.Disposed,"cross-map start failure preserves injection and reports an operation error");native.Map="CandleSpace";
         native.BlockRig=true;native.RigStarted=false;name.Text="取消关键帧";Click("RouteRecordButton");await Wait(()=>native.RigStarted);
         window.Close();await Wait(()=>!window.IsVisible);Check(native.RigCancelled&&native.Disposed&&lease.Disposed&&new CameraRouteStore(target,root).Load().Points.Length==2,"closing cancels route capture, drains worker and releases original account lease without saving stale frames");
-        var reloaded=new CameraPage{CreateRouteStore=t=>new(t,root),CreateShotStore=t=>new(t,Path.Combine(root,"shots"))};reloaded.Select(target);
+        var reloaded=new CameraPage{CreateRouteStore=t=>new(t,root)};reloaded.Select(target);
         Check(reloaded.Routes.Route.Points.Length==2&&reloaded.Routes.Route.Target==targetPoint&&!reloaded.Routes.Progress.Active,"reopening restores route library and fixed target without automatically starting playback");ThemeSettings.Set(ThemeChoice.Light);
     }
     private static async Task RouteTargetUi(CameraPage camera,CameraMotionPage page,CameraRouteViewport viewport,FakeCamera native,GameProcessIdentity account,GameProcessIdentity other,string root)

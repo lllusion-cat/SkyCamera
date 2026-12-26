@@ -66,17 +66,18 @@ internal static class SceneShaderGpuCheck
             var pci=arena.New(144,28);I(pci,20,2);P(pci,24,stages);P(pci,32,vi);P(pci,40,ia);P(pci,56,vs);P(pci,64,rs);P(pci,72,ms);P(pci,88,bs);Q(pci,104,layout);Q(pci,112,renderpass);I(pci,136,-1);
             var createPipeline=Fn<Pipelines>("vkCreateGraphicsPipelines");
             bool professionalCheck = args[0] == "--professional-shader-gpu-check";
+            bool specialCheck = args[0] == "--special-filter-gpu-check";
             bool subjectCheck=args[0]=="--subject-shader-gpu-check";
             bool guidesCheck = args[0] == "--composition-guides-gpu-check";
             bool curvesCheck = args[0] == "--tone-curve-gpu-check";
             bool routeVisualCheck = args[0] == "--route-visual-shader-gpu-check";
             bool markerCheck = args[0] == "--focus-marker-shader-gpu-check" || routeVisualCheck;
             var shaderNames=new[]{"Tonemap_p3_display","Tonemap_p3_display_pq","Tonemap_p3_linear","Tonemap_p3_dci","Tonemap_rec2020_pq","Tonemap_rec709_sRGB","Tonemap_rec709","Tonemap_screenshot","Tonemap_screenshot_hdr","Tonemap_screenshot_uirecord","Tonemap_screenshot_uirecord_hdr"};
-            if(subjectCheck)shaderNames=shaderNames.Concat(new[]{"Tonemap_movie","Tonemap_movie_hdr","Tonemap_movie_uirecord","Tonemap_movie_uirecord_hdr","Tonemap_movie_uirecord_rgb","Tonemap_movie_uirecord_rgb_hdr"}).ToArray();
+            if(subjectCheck||specialCheck)shaderNames=shaderNames.Concat(new[]{"Tonemap_movie","Tonemap_movie_hdr","Tonemap_movie_uirecord","Tonemap_movie_uirecord_hdr","Tonemap_movie_uirecord_rgb","Tonemap_movie_uirecord_rgb_hdr"}).ToArray();
             foreach(string shaderName in shaderNames)
             foreach(var subjectColor in subjectCheck?Enum.GetValues<CameraSubjectColor>():new[]{CameraSubjectColor.Green})
             foreach(var outline in subjectCheck?Enum.GetValues<CameraSubjectOutline>():new[]{CameraSubjectOutline.None})
-            foreach(var test in subjectCheck?SubjectCases():curvesCheck ? CurveCases() : guidesCheck ? GuideCases() : markerCheck ? MarkerCases(shaderName.StartsWith("Tonemap_screenshot")) : Cases(shaderName.StartsWith("Tonemap_screenshot"), professionalCheck))
+            foreach(var test in specialCheck?SpecialCases():subjectCheck?SubjectCases():curvesCheck ? CurveCases() : guidesCheck ? GuideCases() : markerCheck ? MarkerCases(shaderName.StartsWith("Tonemap_screenshot")) : Cases(shaderName.StartsWith("Tonemap_screenshot"), professionalCheck))
             {
                 bool photo=shaderName.StartsWith("Tonemap_screenshot");
                 var pro=photo ? test.Pro.ForPhoto : test.Pro;
@@ -96,6 +97,21 @@ internal static class SceneShaderGpuCheck
             if(device!=IntPtr.Zero){if(vertex!=0)destroyShader(device,vertex,IntPtr.Zero);if(renderpass!=0)Fn<Destroy>("vkDestroyRenderPass")(device,renderpass,IntPtr.Zero);if(layout!=0)Fn<Destroy>("vkDestroyPipelineLayout")(device,layout,IntPtr.Zero);if(markerSet!=0)Fn<Destroy>("vkDestroyDescriptorSetLayout")(device,markerSet,IntPtr.Zero);if(set!=0)Fn<Destroy>("vkDestroyDescriptorSetLayout")(device,set,IntPtr.Zero);Fn<DestroyRoot>("vkDestroyDevice")(device,IntPtr.Zero);}
             if(instance!=IntPtr.Zero)Fn<DestroyRoot>("vkDestroyInstance")(instance,IntPtr.Zero);
         }
+    }
+    private static IEnumerable<(CameraAspect Aspect,CameraFilter Filter,int Strength,CameraProfessional Pro,string Tag)> SpecialCases()
+    {
+        foreach(var effect in new[]{CameraFilter.Impact,CameraFilter.FishEye})
+        foreach(var filter in new[]{CameraFilter.None,CameraFilter.Cartoon,CameraFilter.OldMovie})
+        foreach(int strength in new[]{0,35,100})
+        foreach(bool enabled in new[]{false,true})
+            yield return (CameraAspect.Square,filter,65,new CameraProfessional{Enabled=enabled,Contrast=30,
+                ShootingEffect=effect,EffectStrength=strength,Guides=CameraGuides.Thirds},"independent-effect");
+        foreach(var aspect in Enum.GetValues<CameraAspect>())
+        foreach(var filter in new[]{CameraFilter.Impact,CameraFilter.FishEye,CameraFilter.Cartoon})
+        foreach(int strength in new[]{0,1,35,65,100})
+            yield return (aspect,filter,strength,CameraProfessional.Default,"special");
+        foreach(var filter in new[]{CameraFilter.Impact,CameraFilter.FishEye,CameraFilter.Cartoon})
+            yield return (CameraAspect.Square,filter,100,new CameraProfessional{Enabled=true,Contrast=30,Temperature=8200,Guides=CameraGuides.Thirds},"special-professional");
     }
     private static IEnumerable<(CameraAspect Aspect,CameraFilter Filter,int Strength,CameraProfessional Pro,string Tag)> SubjectCases()
     {

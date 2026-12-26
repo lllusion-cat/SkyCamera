@@ -7,7 +7,6 @@ internal static class CameraRotationChecks
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate int Clock(out long ticks);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate long Foreground();
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate uint WindowProcess(long hwnd,out uint pid);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate short Key(int vk);
     [DllImport("kernel32.dll")] private static extern IntPtr VirtualAlloc(IntPtr p,nuint bytes,uint type,uint protect);
     [DllImport("kernel32.dll")] private static extern bool VirtualProtect(IntPtr p,nuint bytes,uint protect,out uint old);
     [DllImport("kernel32.dll")] private static extern bool VirtualFree(IntPtr p,nuint bytes,uint type);
@@ -27,22 +26,23 @@ internal static class CameraRotationChecks
         long now=1000000;uint foregroundPid=123;bool up=false,down=false,home=false;Action duringKey=null;
         var extraKeys=new HashSet<int>();
         float nativeRoll=0,nativeYaw=0,nativePitch=0;
-        Clock clock=(out long ticks)=>{ticks=now;return 1;};Foreground foreground=()=>100;
+        Clock clock=(out long ticks)=>{ticks=now;return 1;};Foreground foreground=()=>{duringKey?.Invoke();return 100;};
         WindowProcess process=(long hwnd,out uint pid)=>{pid=foregroundPid;return 1;};
-        Key key=vk=>{duringKey?.Invoke();return (short)((vk==0x21 && up || vk==0x22 && down || vk==0x24 && home || extraKeys.Contains(vk))?-32768:0);};
+        bool Down(int vk)=>vk==0x21 && up || vk==0x22 && down || vk==0x24 && home || extraKeys.Contains(vk);
         try
         {
-            long data=Alloc(),camera=Alloc(),context=Alloc(),renderer=Alloc(),avatar=Alloc(0xC000),player=avatar+0x30,manager=Alloc(),global=Alloc(),code=Alloc(12288),caller=Alloc();
+            long data=Alloc(),camera=Alloc(),context=Alloc(),renderer=Alloc(),avatar=Alloc(0xC000),player=avatar+0x30,manager=Alloc(),global=Alloc(),code=Alloc(16384),caller=Alloc();
             const long ct=0x12340000,pt=0x12350000;
             Q(global,context);Q(context,ct);Q(context+0xA0,camera);Q(context+0x330,avatar);Q(player,pt);Marshal.WriteByte((IntPtr)(player+0xB930),1);
             Q(context+0x1C0,renderer);
             Q(manager+0x160,camera);Q(data+16,context);Q(data+24,player);Q(data+32,1000000);
             Q(data+40,Marshal.GetFunctionPointerForDelegate(clock).ToInt64());Q(data+48,Marshal.GetFunctionPointerForDelegate(foreground).ToInt64());
-            Q(data+56,Marshal.GetFunctionPointerForDelegate(process).ToInt64());Q(data+64,Marshal.GetFunctionPointerForDelegate(key).ToInt64());I(data+72,123);
-            void Keys(CameraRotationKeys keys) {I(data+164,R(data+164)+1);I(data+152,(int)keys.Left.Packed);I(data+156,(int)keys.Right.Packed);I(data+160,(int)keys.Level.Packed);I(data+164,R(data+164)+1);}
+            Q(data+56,Marshal.GetFunctionPointerForDelegate(process).ToInt64());I(data+72,123);
+            CameraRotationKeys currentKeys=CameraRotationKeys.Default;
+            void Keys(CameraRotationKeys keys)=>currentKeys=keys;
             Keys(CameraRotationKeys.Default);
             Put(code,CameraRotationHookCode.Build(data,global,ct,pt,code+8192+CameraRotationNativeCode.Frame,code+4000));
-            Put(code+8192,CameraRotationNativeCode.Bytes);Marshal.WriteByte((IntPtr)(code+4000),0xC3);Exec(code,12288);
+            Put(code+8192,CameraRotationNativeCode.Bytes);Marshal.WriteByte((IntPtr)(code+4000),0xC3);Exec(code,16384);
             // A private wrapper supplies the real mid-function RSI/RDI/RDX and
             // enough stack for the original LEA; Win64 nonvolatile GPRs survive.
             var bytes=new List<byte>(Convert.FromHexString("56574883EC284C89C64889D74889CA48B8"));bytes.AddRange(BitConverter.GetBytes(code));
@@ -65,16 +65,26 @@ internal static class CameraRotationChecks
                 I(camera+0xFC,0x12345678);I(camera+0x10C,0x23456789);I(camera+0x11C,0x34567890);
                 F(camera+0x120,12);F(camera+0x124,34);F(camera+0x128,56);F(camera+4,.7f);
             }
-            float Frame(long elapsed=10000,bool renew=true) {now+=elapsed;if(renew)Q(data+8,now);Raw();invoke(camera,renderer,manager);return RF(data+100);}
+            float Frame(long elapsed=10000,bool renew=true) {now+=elapsed;if(renew)Q(data+8,now);
+                Q(data+64,CameraRotationInput.Command(now,CameraRotationInput.Resolve(currentKeys,Down)));
+                Raw();invoke(camera,renderer,manager);return RF(data+100);}
             float Angle()=>MathF.Atan2(RF(camera+0xF4),RF(camera+0xF0));
             byte[] Read(long at,int length){var bytes=new byte[length];Marshal.Copy((IntPtr)at,bytes,0,length);return bytes;}
             bool Refused(Func<float> action){try{action();return false;}catch(System.IO.InvalidDataException){return true;}}
             void Reset(bool smooth=false,int strength=50) {generation++;up=down=home=false;Arm(smooth,strength);Frame();}
+            Reset();up=true;down=true;Frame();check(Angle()==0,"opposite rotation keys cancel");down=false;
+            extraKeys.Add(91);Frame();extraKeys.Clear();check(Angle()==0,"Windows shortcuts do not rotate the camera");
+            Q(data+64,CameraRotationInput.Command(now-110000,1));Raw();invoke(camera,renderer,manager);
+            check(Angle()==0,"stale rotation input expires even with a current camera heartbeat");
             Reset();up=true;for(int i=0;i<200;i++)Frame();up=false;
             check(R(data+120)>0 && R(data+124)>0 && R(data+108)>0 && R(data+116)==0,"native entry, ownership and application telemetry confirms execution with a distinct renderer");
             Raw();int accepted=R(data+124);invoke(camera,context,manager);
             check(R(data+124)==accepted && Angle()==0,"the game context is not accepted as the renderer register");Frame();
             check(Math.Abs(Angle()-MathF.PI/2)<.0001 && Math.Abs(RF(camera+0x100)+1)<.0001,"held PgUp rolls the actual final camera basis by 90 degrees in two seconds");
+            var report=Read(data,184);report[116]=3;
+            bool Live(long when,long owner,int gen)=>CameraRotationController.RecentFrame(report,context,owner,(ushort)gen,when,1000000);
+            check(Live(now,player,generation) && !Live(now+600000,player,generation) && !Live(now,player+1,generation) && !Live(now,player,generation+1),
+                "rotation status survives transient rejections but expires on timeout, different owner or generation");
             float captured=CameraRotationCapture.Read(Read,data,context,player,now);
             check(Math.Abs(captured-Angle())<.0001&&Math.Abs(CameraRotationCapture.Combine(.25f,captured)-(.25f+Angle()))<.0001,"rig capture combines native current roll with the actual rendered global rotation");
             check(Math.Abs(CameraRotationCapture.Combine(3.1f,.3f)-(3.4f-2*MathF.PI))<.0001&&Math.Abs(CameraRotationCapture.Combine(-3.1f,-.3f)-(-3.4f+2*MathF.PI))<.0001,"captured total roll wraps correctly through either 180-degree seam");
@@ -165,11 +175,11 @@ internal static class CameraRotationChecks
             }
             Reset();up=true;Frame();F(data+92,float.NaN);Frame();up=false;check(float.IsFinite(Angle()) && Math.Abs(Angle())<.00001,"nonfinite native smoothing state resets safely");
             Reset();up=true;Frame();duringKey=()=>Q(data,0);Frame();duringKey=null;up=false;
-            check(Angle()==0,"shutdown during a native key query cannot write an already-entered rotated frame");
+            check(Angle()==0,"shutdown during a native foreground check cannot write an already-entered rotated frame");
             Reset();up=true;Frame();duringKey=()=>Q(data+24,player+8);Frame();duringKey=null;up=false;Q(data+24,player);
             check(Angle()==0,"a native callback cannot write across a concurrent owning-actor handoff");
             Reset();up=true;Frame();duringKey=()=>Q(context+0x1C0,renderer+8);Frame();duringKey=null;up=false;Q(context+0x1C0,renderer);
-            check(Angle()==0 && R(data+116)==4,"renderer replacement during a key query prevents an old frame write");
+            check(Angle()==0 && R(data+116)==4,"renderer replacement during a foreground check prevents an old frame write");
             Reset();up=true;Frame();up=false;
             long sentinel=Alloc(),results=Alloc(),simdCaller=Alloc();
             for(int r=0;r<16;r++)for(int lane=0;lane<8;lane++)I(sentinel+r*32+lane*4,0x10000+r*32+lane);
@@ -188,8 +198,28 @@ internal static class CameraRotationChecks
             check(preserved,"rotation preserves all 16 native SIMD lower lanes and reproduces the original VZEROUPPER");
             Raw();F(camera+0xF0,float.NaN);int count=R(data+108);invoke(camera,renderer,manager);
             check(R(data+108)==count && R(data+116)==3,"invalid native basis is rejected before camera writes and reported");
-            check(CameraRotationNativeCode.Bytes.Length<4096,"rotation code fits its isolated executable page");
+            // 运行真实原生 helper，验证人物侧倾带动镜头及飞行退出的回正。
+            long animation=Alloc(0x6000);
+            Q(player+0x40+(((uint)(player+0x40)>>9)&0x18),animation);
+            Q(animation+0x53F8,player);I(animation+0x3468,1);
+            float bankAngle=.6f;
+            F(animation+0x80,MathF.Cos(bankAngle));F(animation+0x84,MathF.Sin(bankAngle));
+            F(animation+0x90,-MathF.Sin(bankAngle));F(animation+0x94,MathF.Cos(bankAngle));F(animation+0xA8,1);
+            nativeRoll=nativeYaw=nativePitch=0;Reset();Q(data,Marshal.ReadInt64((IntPtr)data)|12);
+            for(int i=0;i<100;i++)Frame();
+            check(Math.Abs(Angle()-bankAngle)<.002f,"FPV follows evaluated local flying model bank using final native camera basis");
+            for(int i=0;i<150;i++)Frame();float fpvStable=Angle();for(int i=0;i<200;i++)Frame();
+            check(Math.Abs(Angle()-fpvStable)<.00001f,"FPV bank does not accumulate on successive frames");
+            I(animation+0x3468,0);for(int i=0;i<150;i++)Frame();
+            check(Math.Abs(Angle())<.0001f,"FPV lands smoothly back at native horizon outside flight state");
+            I(animation+0x3468,1);F(animation+0x90,float.NaN);for(int i=0;i<60;i++)Frame();
+            check(float.IsFinite(Angle())&&Math.Abs(Angle())<.001f,"FPV rejects malformed model axes without writing nonfinite camera values");
+            F(animation+0x90,-MathF.Sin(bankAngle));Q(animation+0x53F8,player+8);for(int i=0;i<80;i++)Frame();
+            check(Math.Abs(Angle())<.001f,"FPV ignores animation owned by another character");
+            Q(animation+0x53F8,player);for(int i=0;i<100;i++)Frame();Arm(enabled:false);Raw();invoke(camera,renderer,manager);
+            check(Angle()==0,"disabling FPV returns to untouched native camera on next frame");
+            check(CameraRotationNativeCode.Bytes.Length<8192,"rotation code fits its isolated executable page");
         }
-        finally {GC.KeepAlive(clock);GC.KeepAlive(foreground);GC.KeepAlive(process);GC.KeepAlive(key);foreach(var p in blocks)VirtualFree(p,0,0x8000);}
+        finally {GC.KeepAlive(clock);GC.KeepAlive(foreground);GC.KeepAlive(process);foreach(var p in blocks)VirtualFree(p,0,0x8000);}
     }
 }

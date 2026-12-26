@@ -6,7 +6,7 @@ namespace InfiniteEnergy.Camera;
 internal static class CameraHookCode
 {
     internal const long Site = 0x19392FC;
-    internal const int NativeCapacity = 32768, AllocationBytes = 8192 + NativeCapacity;
+    internal const int NativeCapacity = 36864, AllocationBytes = 8192 + NativeCapacity;
     internal static readonly byte[] Original = Convert.FromHexString("C5FA118850010000");
     // r12 = context, rsi = active camera state, rax = its camera node,
     // xmm1 = the game's freshly calculated vertical field of view, in radians.
@@ -70,6 +70,7 @@ internal static class CameraHookCode
             c.Hex("41837B3800"); c.Jcc(0x85, "smooth");
             c.Hex("4183BB8800000000"); c.Jcc(0x85, "smooth");
             c.Hex("4183BB9000000000"); c.Jcc(0x85, "smooth");
+            c.Hex("4183BB800F000000"); c.Jcc(0x85, "smooth"); // Follow-only drone motion (shared + 3968).
             c.Hex("4183BB0801000000"); c.Jcc(0x85, "smooth");
             c.Hex("4183BB8801000000"); c.Jcc(0x85, "smooth");
             // One final game-thread handoff remains necessary after the last

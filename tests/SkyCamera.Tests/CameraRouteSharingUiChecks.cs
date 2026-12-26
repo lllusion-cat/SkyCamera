@@ -18,8 +18,8 @@ internal static partial class Program
         session.CreateRouteStore=t=>new(t,Path.Combine(root,"routes"));session.Select(account);
         var navigation=(Wpf.Ui.Controls.NavigationView)window.FindName("Navigation");navigation.Navigate(typeof(CameraMotionPage));await Task.Delay(80);
         var page=(await VisiblePage<CameraMotionPage>(window));
-        string? selectedFile=null;int prompts=0,picks=0;
-        page.PickRouteScript=()=>selectedFile;page.PickRouteDirectory=()=>{picks++;return root;};page.ConfirmRouteSharing=message=>{prompts++;return message.Contains(CameraRouteScript.SharingWarning);};
+        string selectedFile=null;int prompts=0,picks=0;
+        page.PickRouteScript=()=>selectedFile;page.PickRouteDirectory=()=>{picks++;return root;};page.ChooseRouteMap=message=>{prompts++;return MessageBoxResult.Yes;};page.ConfirmRouteSharing=message=>{prompts++;return message.Contains(CameraRouteScript.SharingWarning);};
         var line=CameraRouteChecks.Line();var route=line with{Points=[line.Points[0] with{Look=CameraRouteLook.Player,Aim=CameraRouteAim.Soft,PlayerIdentity="unrelated-remote-session"},line.Points[1]],Target=new(line.Points[0].Map,4,5,6)};
         var script=CameraRouteScript.Create(new(Guid.NewGuid(),"社区环绕",route,route.Points[0].Id),AppInformation.Version,true,true,50);
         selectedFile=script.Write(root,AppInformation.Version);
@@ -37,6 +37,12 @@ internal static partial class Program
         Render(window,"route-sharing-missing-light");ThemeSettings.Set(ThemeChoice.Dark);await Task.Delay(80);Render(window,"route-sharing-missing-dark");
         await page.ExportRouteScriptAsync();Check(picks==1&&exportSettings.DirectoryPath==root&&prompts==2&&session.Routes.Notice.Contains("已导出"),"first export asks for a directory, remembers it and includes the sharing warning");
         await page.ExportRouteScriptAsync();Check(picks==1&&prompts==3&&Directory.GetFiles(root,"社区环绕*.skyroute").Length==3,"subsequent exports reuse the saved directory and retain older files");
+        var before=Directory.GetFiles(root,"*.skyroute");
+        page.ChooseRouteMap=_=>MessageBoxResult.Cancel;await page.ExportRouteScriptAsync();
+        Check(!Directory.GetFiles(root,"*.skyroute").Except(before).Any(),"cancel leaves the export folder untouched");
+        page.ChooseRouteMap=_=>MessageBoxResult.No;await page.ExportRouteScriptAsync();
+        var relative=Directory.GetFiles(root,"*.skyroute").Except(before).Single();
+        Check(CameraRouteScript.Read(relative,AppInformation.Version).IsRelative,"choosing no exports a portable script");
         var target=(ComboBox)page.FindName("RouteTargetPicker");target.SelectedIndex=0;await Task.Delay(80);
         Check(warning.Visibility==Visibility.Collapsed&&session.MissingRoutePlayers.Length==0&&((ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0)).ToolTip==null,
             "changing the affected keyframe to no-target mode clears both the error style and heading immediately");
@@ -48,6 +54,15 @@ internal static partial class Program
         await Wait(()=>warning.Visibility==Visibility.Collapsed);Check(session.MissingRoutePlayers.Length==0,"choosing a valid local scene player repairs the imported frame without changing its tracking mode");
         native.ScenePlayers=WithPlayers(native.ScenePlayers,[]);await Wait(()=>warning.Visibility==Visibility.Visible);
         Check(session.Routes.Route.Points[0].PlayerIdentity==null,"a tracked player leaving the scene reopens the matching keyframe error");
+        int previous=session.RouteTracks.Items.Length, switches=native.Switches;var anchor=native.Pose;
+        native.FailRig=true;selectedFile=relative;await page.ImportRouteScriptAsync();
+        await Wait(()=>!session.Routes.Busy && session.Routes.Notice.Contains("未导入相对轨迹"));
+        Check(session.RouteTracks.Items.Length==previous && native.Switches==switches,"failed drone capture keeps the existing library and camera intact");
+        native.FailRig=false;native.Map="Dawn";await page.ImportRouteScriptAsync();
+        await Wait(()=>!session.Routes.Busy && session.RouteTracks.Items.Length==previous+1);
+        var placed=session.Routes.Route.Points[0];
+        Check(placed.Map==native.Map && placed.Pose.X==anchor.X && placed.Pose.Y==anchor.Y && placed.Pose.Z==anchor.Z
+            && native.Switches==switches && native.Pose==anchor,"relative import starts at the current drone without moving it");
         int count=session.RouteTracks.Items.Length;selectedFile=Path.Combine(root,"broken.skyroute");File.WriteAllText(selectedFile,"{broken");await page.ImportRouteScriptAsync();
         Check(session.RouteTracks.Items.Length==count&&session.Routes.Notice.Contains("导入失败"),"bad import leaves all existing tracks intact and reports the error");
         selectedFile=script.Write(root,AppInformation.Version);page.ConfirmRouteSharing=_=>{session.Select(account with{ProcessId=33772});return true;};await page.ImportRouteScriptAsync();
@@ -58,9 +73,8 @@ internal static partial class Program
         exportPath.Text=Path.Combine(root,"changed");((Button)settings.FindName("SaveRouteExportPathButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(exportSettings.DirectoryPath==exportPath.Text,"saving a new directory in settings changes subsequent route export destinations");
         bool navigated=navigation.Navigate(typeof(CameraMonitorPage));await Task.Delay(80);
-        Check(!navigated&&((FrameworkElement)window.FindName("ExperimentalToast")).Visibility==Visibility.Visible&&All<CameraMonitorPage>(window).Count()==0,
-            "experimental monitor navigation is cancelled before page entry and shows the disabled floating message");
-        await Task.Delay(2600);Check(((FrameworkElement)window.FindName("ExperimentalToast")).Visibility==Visibility.Collapsed,"disabled-feature floating message expires without changing the active page");
+        Check(navigated && (await VisiblePage<CameraMonitorPage>(window)).IsVisible,
+            "multi-account monitor is accessible from normal navigation");
         window.Close();await Wait(()=>!window.IsVisible);ThemeSettings.Set(ThemeChoice.Light);
     }
 }

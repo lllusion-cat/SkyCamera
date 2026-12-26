@@ -1,4 +1,4 @@
-param([string]$Version='0.9.13.0',[string]$Baseline='0.9.0.0',[Parameter(Mandatory)][string]$WorkRoot)
+param([string]$Version='1.0.0.0',[string]$Baseline='0.9.13.0',[Parameter(Mandatory)][string]$WorkRoot)
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Path $WorkRoot -Force|Out-Null
 $WorkRoot=[IO.Path]::GetFullPath($WorkRoot)
@@ -32,7 +32,14 @@ try{
         $stream=$entry.Open();try{$hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))}finally{$stream.Dispose()}
         if($hash -ine $file.Sha256){throw "ZIP target hash mismatch: $($file.Path)"}
     }
-    if(@($zip.Entries|Where-Object FullName -match '(?i)dlss|basicvsr|\.(pdb|lib|exp)$').Count){throw 'Removed feature in public ZIP'}
+    if(@($zip.Entries|Where-Object FullName -match '(?i)dlss|basicvsr|CameraStudio|\.(pdb|lib|exp)$').Count){throw 'Removed feature in public ZIP'}
+    $depsEntry=$zip.GetEntry('releases/'+$target.ReleaseId+'/SkyCamera.deps.json')
+    if(!$depsEntry){throw 'Missing runtime dependency manifest'}
+    $reader=[IO.StreamReader]::new($depsEntry.Open())
+    try{$deps=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}
+    foreach($name in @('Client','Client.Core','Common','Protocols.Json')){
+        if(!($deps.libraries.PSObject.Properties.Name -contains "Microsoft.AspNetCore.SignalR.$name/10.0.13")){throw "Unpatched published SignalR dependency: $name"}
+    }
 }finally{$zip.Dispose()}
 $project=Join-Path $PSScriptRoot 'SkyCamera.ReleaseSmoke/SkyCamera.ReleaseSmoke.csproj'
 $output=Join-Path $WorkRoot 'harness'
@@ -57,5 +64,5 @@ $health=Get-Content "$install/.updates/$($journal[0].TransactionId)/health.json"
 if($health -cne $journal[0].TransactionId){throw 'Missing WPF health receipt'}
 & $harness current $install "$WorkRoot/current.json" $Version latest
 if($LASTEXITCODE -ne 0){throw 'Same-version update incorrectly offered'}
-[ordered]@{Passed=$true;Version=$Version;Baseline=$Baseline;ReleaseId=$target.ReleaseId;Anonymous=$true;OriginalClientTransport=$true;CompleteZipHashes=$target.Files.Count;InstalledTargetHashes=$target.Files.Count;BaselineHashes=$baselineManifest.Files.Count;ChangedFiles=$download.ChangedFiles;DownloadBytes=$download.DownloadBytes;NoIntermediateDownloads=$true;PreviousPublicUpdater=$true;StableLauncherUnchanged=$true;CandidateWpfHealth=$true;RelaunchTested=$false;ArchiveSha256=(Get-FileHash $currentZip).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content "$WorkRoot/result.json"
+[ordered]@{Passed=$true;Version=$Version;Baseline=$Baseline;ReleaseId=$target.ReleaseId;Anonymous=$true;OriginalClientTransport=$true;PatchedSignalRVersion='10.0.13';CompleteZipHashes=$target.Files.Count;InstalledTargetHashes=$target.Files.Count;BaselineHashes=$baselineManifest.Files.Count;ChangedFiles=$download.ChangedFiles;DownloadBytes=$download.DownloadBytes;NoIntermediateDownloads=$true;PreviousPublicUpdater=$true;StableLauncherUnchanged=$true;CandidateWpfHealth=$true;RelaunchTested=$false;ArchiveSha256=(Get-FileHash $currentZip).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content "$WorkRoot/result.json"
 'PASS anonymous ZIP and original client incremental upgrade with previous public updater'

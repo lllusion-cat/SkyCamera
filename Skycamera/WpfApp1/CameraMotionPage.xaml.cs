@@ -18,7 +18,7 @@ public partial class CameraMotionPage : Page
         RouteList.ItemContainerGenerator.StatusChanged+=(_,_)=>RefreshRouteSharing();
         MotionPlayersPanel.Connect(_session,CameraPlayerTrackOwner.Motion);
         RoutePlayersPanel.Connect(_session,CameraPlayerTrackOwner.Route);
-        ActorsPanel.Connect(_session);
+        ActorsPanel.Connect(_session); StoryPanel.Connect(_session);
         RoutePreview.PointSelected += id => _session.SelectRoutePoint(id);
         RoutePreview.PositionCommitted += (route,id,position) => {
             _session.EndRouteEditGroup();_session.TryEditRoutePoint(route,id,
@@ -61,6 +61,22 @@ public partial class CameraMotionPage : Page
             var state = _session.GameFrameRate;
             var zoom = _session.SmoothZoom;
             var motion = _session.MotionControls;
+            RefreshFollowActors(motion.CanEdit);
+            FollowSwitch.IsChecked=motion.Settings.Follow;
+            FollowSwitch.IsEnabled=motion.CanEdit && (_session.CanUseDrone || motion.Settings.Follow);
+            FollowSwitch.IsActive=motion.Settings.Follow && _session.FollowApplied;
+            FollowModePicker.SelectedIndex=(int)motion.Settings.FollowMode;
+            FollowModePicker.IsEnabled=motion.CanEdit;
+            FollowSmoothnessSlider.Value=motion.Settings.FollowSmoothness;
+            FollowSmoothnessSlider.IsEnabled=motion.CanEdit;
+            FollowSmoothnessText.Text=$"{motion.Settings.FollowSmoothness}%";
+            FollowPositionSwitch.IsChecked=motion.Settings.RelativePosition;
+            FollowLensSwitch.IsChecked=motion.Settings.LockLens;
+            FollowPositionSwitch.IsEnabled=FollowLensSwitch.IsEnabled=motion.CanEdit;
+            FollowLensPicker.SelectedIndex=(int)motion.Settings.LensMode;
+            FollowLensPicker.IsEnabled=motion.CanEdit && motion.Settings.LockLens;
+            FollowLensHint.Text=!motion.Settings.LockLens?"关闭时可自由调整镜头朝向。":
+                motion.Settings.LensMode==FollowLensMode.Relative?"镜头随演员转身，保留原来的左右偏角和俯仰角。":"镜头始终朝向锁定时的世界方向，演员转身也不改变。";
             FocusSwitch.IsChecked = motion.Settings.FixedPoint;
             FocusSwitch.IsEnabled = motion.CanEdit && _session.CanUseDrone;
             FocusModePicker.SelectedIndex = (int)motion.Settings.FocusMode;
@@ -125,6 +141,48 @@ public partial class CameraMotionPage : Page
     {if(!_updating)_session.EnablePlayer(CameraPlayerTrackOwner.Motion,PlayersSwitch.IsChecked==true);}
     private void FocusChanged(object sender,RoutedEventArgs e)
     { if (!_updating) _session.SetMotion(_session.MotionControls.Settings with { FixedPoint = FocusSwitch.IsChecked == true }); }
+    private sealed record FollowOption(string Uid,string Label);
+    private void RefreshFollowActors(bool canEdit)
+    {
+        var uid=_session.FollowUid;
+        var choices=_session.ActorState.Items.Where(a=>a.Present).Select(a=>new FollowOption(a.Uid,
+            $"{(a.Starred?"★ ":"")}{a.Name}{(a.Entry.IsLocal && a.Name!="自己"?"（自己）":"")} · …{a.Uid[^8..]}")).ToArray();
+        // 位置每帧变化不应打断打开中的下拉框。
+        if(FollowActorPicker.ItemsSource is not FollowOption[] old || !old.SequenceEqual(choices))
+            FollowActorPicker.ItemsSource=choices;
+        bool present=choices.Any(item=>item.Uid==uid);
+        FollowActorPicker.SelectedValue=present?uid:null;
+        FollowActorPicker.ToolTip=uid;
+        FollowActorPicker.IsEnabled=canEdit && choices.Length>0;
+        FollowActorNotice.Text=uid==null?"等待演员列表同步。":!present?$"演员 …{uid[^8..]} 不在当前场景，等待返回或重新选择。"
+            :"来自演员列表，按 UID 跟随。切换演员时保留当前机位。";
+    }
+    private void FollowActorChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!_updating && FollowActorPicker.SelectedItem is FollowOption option)_session.SelectFollowActor(option.Uid);
+    }
+    private void FollowChanged(object sender,RoutedEventArgs e)
+    { if(!_updating)_session.SetMotion(_session.MotionControls.Settings with{Follow=FollowSwitch.IsChecked==true}); }
+    private void FollowLocksChanged(object sender,RoutedEventArgs e)
+    {
+        if(!_updating)_session.SetMotion(_session.MotionControls.Settings with{
+            RelativePosition=FollowPositionSwitch.IsChecked==true,LockLens=FollowLensSwitch.IsChecked==true});
+    }
+    private void FollowLensChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!_updating && FollowLensPicker.SelectedIndex is 0 or 1)
+            _session.SetMotion(_session.MotionControls.Settings with{LensMode=(FollowLensMode)FollowLensPicker.SelectedIndex});
+    }
+    private void FollowSmoothnessChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
+    {
+        if(!_updating && FollowSmoothnessSlider?.IsEnabled==true)
+            _session.SetMotion(_session.MotionControls.Settings with{FollowSmoothness=(int)Math.Round(e.NewValue)});
+    }
+    private void FollowModeChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!_updating && FollowModePicker.SelectedIndex is 0 or 1)
+            _session.SetMotion(_session.MotionControls.Settings with{FollowMode=(CameraFocusMode)FollowModePicker.SelectedIndex});
+    }
     private void FocusModeChanged(object sender,SelectionChangedEventArgs e)
     {
         if (!_updating && FocusModePicker.SelectedIndex is >= 0 and <= 1)

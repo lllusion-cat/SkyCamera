@@ -7,6 +7,20 @@ namespace InfiniteEnergy.Camera;
 // 新增模块仍走开屏和注入共用的只读注册表，不能因界面未打开而漏检。
 internal sealed partial class CameraCompatibilityChecker
 {
+    [CameraInterface("icon-hide", "原生隐藏图标与录像按钮绘制")]
+    private void ValidateIconHide()
+    {
+        Anchor(CameraIconHideController.Site, CameraIconHideController.Original);
+        foreach (var (rva, hex) in CameraIconHideController.Anchors) Anchor(rva, hex);
+        long context = Context(), ui = P(context + 0x740);
+        // ui 为运行时堆对象；_range 仅允许主模块内的代码和静态数据。
+        // Read 精确验证目标字节可读，随后复核 context 与 UI 引用，不能对堆地址套用模块边界。
+        if (Read(ui + CameraIconHideController.UiHideOffset, 1)[0] > 3)
+            throw new InvalidDataException("原生 UI 隐藏标记超出有效范围。");
+        if (Context() != context || P(context + 0x740) != ui)
+            throw new InvalidDataException("图标渲染对象正在切换，请稍后重试。");
+    }
+
     [CameraInterface("players-uid", "演员 UID 与人物锁定身份")]
     private void ValidatePlayerUid()
     {
@@ -43,6 +57,15 @@ internal sealed partial class CameraCompatibilityChecker
     {
         foreach (var site in CameraSkatingController.Sites.Where(s => s.Kind == CameraSkatingController.Kind.ModelHeight))
             Anchor(site.Rva, site.Original);
+    }
+
+    [CameraInterface("fpv-flight", "穿越机飞行姿态与最终镜头")]
+    private void ValidateFpvFlight()
+    {
+        ValidateActor(); ValidateRotation();
+        // 动画模型坐标轴仍由游戏最终求值；这里只校验接口，飞行中再校验向量有限性和正交性。
+        Anchor(CameraSkatingController.HeadingSite, CameraSkatingController.Sites.Single(s => s.Rva == CameraSkatingController.HeadingSite).Original);
+        Anchor(ScenePlayerDataReader.UidDecodeSite, ScenePlayerDataReader.UidDecodeCode);
     }
 
     internal static readonly (long Rva, string Hex)[] CaptureAnchors = {

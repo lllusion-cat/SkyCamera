@@ -32,6 +32,14 @@ internal static class CameraShotChecks
             check(new CameraShotStore(target with{CreatedFileTime=12346},root).Load().Length==0
                 && new CameraShotStore(target with{ProcessId=4322},root).Load().Length==0,
                 "another game session or account cannot inherit a shot library from a shared installation");
+            foreach(var filter in new[]{CameraFilter.Impact,CameraFilter.FishEye,CameraFilter.Cartoon})
+            {
+                var special=shot with{Look=look with{Filter=filter,FilterStrength=83}};
+                store.Save(new[]{special});
+                check(new CameraShotStore(target,root).Load().Single()==special,
+                    "saved shot restores special filter and strength: "+filter);
+            }
+            store.Save(new[]{shot});
             foreach(var bad in new[]{pose with{X=float.NaN},pose with{Zoom=1.1f},pose with{Brightness=-1},pose with{Blur=float.NaN},pose with{ForwardZ=0},pose with{Roll=4}})
                 check(Rejected(bad.Validate),"invalid saved rig is rejected before a native request: "+bad);
             check(Rejected(()=>store.Save(new[]{shot,shot})) && store.Load().Single()==shot,"duplicate identities do not overwrite the valid shot file");

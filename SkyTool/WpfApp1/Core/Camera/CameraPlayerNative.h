@@ -45,6 +45,8 @@ static bool PlayerAimWith(PlayerTrack* s,ZoomState* shared,U64 camera,U64 node,i
     if(!valid || (same&&s->status==2)){s->status=2;return false;}
     float tx=*(float*)position,ty=*(float*)(position+4)+height,tz=*(float*)(position+8);
     if(!Coordinate(tx)||!Coordinate(ty)||!Coordinate(tz)||!Coordinate(x)||!Coordinate(y)||!Coordinate(z)) {s->status=2;return false;}
+    // Position-only follow shares the identity checks, never the camera aim.
+    if(owner==3){dx=tx;dy=ty;dz=tz;return s->owner==owner && s->generation==generation;}
     U64 now=0;if(!shared->counter||!shared->frequency||!shared->counter(&now)){s->status=2;return false;}
     float ax=tx-x,ay=ty-y,az=tz-z,len=Root(ax*ax+ay*ay+az*az);
     if(!(len>=0 && len<4000000)){s->status=2;return false;}

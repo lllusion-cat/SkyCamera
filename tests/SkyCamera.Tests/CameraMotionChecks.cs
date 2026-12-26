@@ -93,6 +93,104 @@ internal static class CameraMotionChecks
                 F(node+0x130,p.X);F(node+0x134,p.Y);F(node+0x138,p.Z);I(node+0x13C,0x13572468);I(node+0x14C,0x12345678);
                 invoke(camera,context,node,0.9f);return Output();
             }
+            {
+                long follow=data+3968,localPos=Alloc(),mapLine=Alloc(),binding=Alloc(),actorNode=Alloc();
+                Q(player+0x38,localPos-player-0x38);Q(follow+8,binding);Q(player+0x78,actorNode);
+                Q(actorNode,player);Q(actorNode+0x658,player);I(player+0x10AE0,8);
+                byte[] name="current map: CandleSpace"u8.ToArray();Put(mapLine,name);
+                uint hash=2166136261;foreach(byte v in name)hash=unchecked((hash^v)*16777619);
+                I(binding,3);I(binding+4,1);Q(binding+16,context);Q(binding+24,player);Q(binding+32,localPos);
+                Q(binding+40,avatar);Q(binding+48,player);Q(binding+56,localPos);Q(binding+64,actorNode);
+                Q(binding+72,pt);Q(binding+80,mapLine);I(binding+88,unchecked((int)hash));I(binding+96,1);
+                B(camera+0x38,4);I(follow,33);
+                var dir=Direction(.5f,.25f);
+                long time=1000000;
+                void Next(Vector3 aim,Vector3? position=null)=>Step(aim,time+=16000,position);
+                void Settle(Vector3 aim){for(int n=0;n<100;n++)Next(aim);}
+                Next(dir);F(localPos,3);F(localPos+4,-5);F(localPos+8,7);
+                Next(dir);
+                check(Position().X is >12 and <15,"hard follow buffers start");
+                Settle(dir);
+                check(Near(Position(),new(15,29,63)) && Near(Output(),dir) && R(node+0x13C)==0x13572468,$"hard follow translates XYZ only, preserving orientation and fourth lane: {Position()} {Output()} ready {R(follow+52)} consumed {R(follow+4)} status {R(binding+8)} size {CameraZoomNativeCode.Bytes.Length}");
+                Next(dir,new(1,1,1));check(Near(Position(),new(15,29,63)),"no camera integration drift");
+                I(follow,34);F(localPos,13);Next(dir);
+                check(Position().X>15 && Position().X<25,"soft follow eases the character movement");
+                for(int i=1;i<=160;i++)Next(dir);
+                check(Near(Position(),new(25,29,63)),"soft follow converges on the same world offset");
+                long model=Alloc(0x6000),slot=player+0x40;
+                Q(slot+((slot>>9)&0x18),model);Q(model+0x53F8,player);Q(follow+16,model);
+                var both=new CameraMotion(Follow:true,RelativePosition:true,LockLens:true);
+                I(follow,65|(int)both.FollowFlags);F(model+0xA8,2);
+                var left=Direction(-.3f,.25f);var followStart=new Vector3(13,-3,2);
+                Next(left,followStart);F(model+0xA8,0);F(model+0xA0,2);
+                Settle(Vector3.UnitY);
+                check(Near(Position(),new(8,-3,7)) && Near(Output(),Direction(MathF.PI/2-.3f,.25f)),"90 degree stationary turn preserves behind position and left framing");
+                F(model+0xA8,-2);F(model+0xA0,0);Settle(Vector3.UnitY);
+                check(Near(Position(),new(13,-3,12)) && Near(Output(),Direction(MathF.PI-.3f,.25f)),"180 degree turn preserves pitch and height");
+                var world=Output();I(follow,65|(int)(both with{LensMode=FollowLensMode.Absolute}).FollowFlags);
+                Next(world);F(model+0xA8,1);F(localPos,14);Settle(Vector3.UnitZ);
+                check(Near(Position(),new(14,-3,2)) && Near(Output(),world),"absolute lens preserves a world direction through translation and rotation");
+                I(follow,69);F(model+0xA8,0);F(model+0xA0,-1);Settle(dir);
+                check(Near(Position(),new(19,-3,7)) && Near(Output(),dir),"position lock alone permits free look");
+                I(follow,73);Next(left,Position());F(model+0xA8,1);F(model+0xA0,0);Settle(dir);
+                check(Near(Position(),new(19,-3,7)) && Near(Output(),Direction(MathF.PI/2-.3f,.25f)),"lens alone turns independently from position");
+                Q(model+0x53F8,0);Next(dir,followStart);
+                check(Near(Position(),followStart) && Near(Output(),dir) && R(follow+52)==0 && R(follow+48)==1,"model ownership loss pauses relative locks");
+                Q(model+0x53F8,player);F(model+0xA8,float.NaN);Next(dir,followStart);
+                check(R(follow+52)==0 && Near(Output(),dir),"invalid model heading does not corrupt a pose");
+                I(follow,81);Next(left,followStart);Next(dir);
+                check(Near(Output(),left) && R(follow+52)==1,"absolute lens alone needs no valid model heading");
+                int followGeneration=3;
+                void Heading(float degrees){F(model+0xA0,MathF.Sin(Deg(degrees)));F(model+0xA8,MathF.Cos(Deg(degrees)));}
+                void BeginTurn(int mode,int strength,float degrees=0,int flags=12)
+                {
+                    I(follow,(++followGeneration<<5)|mode|flags);I(follow+68,strength);
+                    F(localPos,14);Heading(degrees);Next(Vector3.UnitZ,new(14,-3,2));
+                    check(Near(Position(),new(14,-3,2)) && Near(Output(),Vector3.UnitZ),"rebind clears all previous inertia");
+                }
+                Vector3 Response(int mode,int strength,int fps)
+                {
+                    BeginTurn(mode,strength);Heading(90);F(localPos,18);
+                    long origin=time;
+                    for(int n=1;n<=fps/10;n++)Step(dir,time=origin+(long)Math.Round(n*1000000d/fps));
+                    return new(Position().X+5*Output().X-14,Output().X,Output().Z);
+                }
+                foreach(int mode in new[]{1,2})
+                {
+                    var mid=Response(mode,50,60);
+                    check(Near(mid,Response(mode,50,30),.0002f) && Near(mid,Response(mode,50,120),.0002f),"same turn and displacement at 30/60/120 fps");
+                    var quickFollow=Response(mode,20,60);var slowFollow=Response(mode,80,60);
+                    check(quickFollow.X>mid.X && mid.X>slowFollow.X && quickFollow.Y>mid.Y && mid.Y>slowFollow.Y,"strength controls both translation and heading");
+                    BeginTurn(mode,50);Heading(90);Next(dir);
+                    check(Output().X is >0 and <.15f,"90 degree turn starts gradually");
+                    bool arc=true;float previousYaw=0;
+                    for(int n=0;n<230;n++)
+                    {
+                        float angle=MathF.Atan2(Output().X,Output().Z);
+                        arc &= Near(Position()+5*Output(),new(14,-3,7),.0003f) && angle>=previousYaw-.00005f && angle<=Deg(90)+.00005f;
+                        previousYaw=angle;Next(dir);
+                    }
+                    check(arc && Near(Output(),Vector3.UnitX) && Near(Position(),new(9,-3,7)),"orbit and aim share an arc and settle without overshoot");
+                    BeginTurn(mode,50,179);Heading(-179);Next(dir);
+                    check(Output().X is >0 and <.035f,"179 to -179 takes the short path");
+                    BeginTurn(mode,50,0,20);Heading(90);Next(dir);
+                    check(Near(Output(),Vector3.UnitZ) && Position().X is >9 and <14,"absolute lens stays fixed during eased orbit");
+                    BeginTurn(mode,50);
+                    bool steady=true;var previousDir=Output();
+                    for(int n=1;n<=150;n++)
+                    {
+                        Heading(6*n);Next(dir);
+                        steady &= Vector3.Distance(Output(),previousDir)<.12f;
+                        previousDir=Output();
+                    }
+                    check(steady,"multi-turn tracking has no heading discontinuities");
+                }
+                var hardResponse=Response(1,50,60);var softResponse=Response(2,50,60);
+                check(hardResponse.X>softResponse.X && hardResponse.Y>softResponse.Y,"hard follow stays more responsive");
+                B(mapLine+15,88);Next(dir,new(7,8,9));check(Near(Position(),new(7,8,9)),"map change stops follow");B(mapLine+15,name[15]);
+                Q(player+0x38,0);Next(dir);check(Near(Position(),new(12,34,56)) && R(follow+52)==0,"stale character is not used");
+                I(follow,0);Q(player+0x78,0);I(player+0x10AE0,0);B(camera+0x38,1);
+            }
             foreach(int fps in CameraRecordingRates.Values)
             {
                 var settings=new CameraMotion(Cinematic:true);Configure(settings);
